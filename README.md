@@ -1,70 +1,67 @@
 # PS4 PKG Updater
 
-A Windows desktop app with a modern dark GUI for PS4 `.pkg` files. It can:
+A Windows desktop app with a modern dark GUI for PS4 games and updates.
 
-- **Read a game PKG.** Drop it on the window to see its icon, title, Title ID, Content ID, version, required firmware and size.
-- **Detect PS4 Pro enhancements.** If the game or its latest update sets the PS4 Pro ("NEO mode") flag in `param.sfo`, a gold **★ PS4 PRO READY** badge appears.
-- **Check Sony's servers for the latest update.** It asks the official PlayStation update server for the newest patch. It then reads just a few KB of that patch to tell whether the update adds PS4 Pro support, without downloading the whole thing.
-- **Download the update.** It downloads all parts, joins them into one `.pkg` and checks each part's hash. An interrupted download picks up where it stopped.
-- **Merge the update into the game.** It builds a new single game PKG with the update applied. The patched files replace the old ones, new files are added, and the update's `param.sfo` (new version and PS4 Pro flag) is used.
+* 📦 **Load a game** from a PKG or a decrypted dump folder (for example a disc game dumped on your own PS4). It shows the game's icon, title, IDs, version, required firmware and size.
+* ★ **PS4 Pro detection.** A gold **PS4 PRO READY** badge appears if the game, or its latest update, supports PS4 Pro enhanced mode.
+* 🌐 **Latest update from PlayStation servers.** It checks Sony's update service and shows the newest update's version, size and required firmware, and whether it adds PS4 Pro enhancements.
+* ⬇ **Download updates.** Multi-part updates are joined into one file and each part's hash is checked. An interrupted download picks up where it stopped.
+* ⚙ **Merge an update into a game.** The update's files are applied on top of the game and a new single PKG is built at the update's version, with PS4 Pro support if the update added it.
+
+![PS4 PKG Updater: game loaded, PS4 Pro ready, update available](docs/screenshots/02-game-loaded-update-check.png)
 
 ## Download
 
-Get `PS4PkgUpdater.exe` from the [Releases](https://github.com/johndavey5/ps4-pkg-updater/releases) page. You can also open the latest successful [Build run](https://github.com/johndavey5/ps4-pkg-updater/actions/workflows/build.yml) and download the `PS4PkgUpdater-win-x64` artifact. It is one self-contained file, so you don't need to install .NET. It needs Windows 10 or 11, x64.
+Get **`PS4PkgUpdater.exe`** from the [Releases page](https://github.com/johndavey5/ps4-pkg-updater/releases/latest). It's one self-contained file for Windows 10/11 x64, so you don't need to install .NET.
 
-## How to use
+## Using the app
 
-1. Start `PS4PkgUpdater.exe`, then drag a game PKG onto the window (or click **Open game PKG…**).
-2. The app checks for updates right away. When an update is available you'll see its version, size, required firmware, and whether it includes PS4 Pro enhancements.
-3. Click **⬇ Download update**. Updates are saved to `<output folder>\Updates`. If you already have the update PKG, click **Browse…** instead.
-4. Click **⚙ Merge & build PKG**. The merged package is written to the output folder as
-   `<CONTENT-ID>-A<appver>-V<ver>-merged.pkg`.
+| | |
+|---|---|
+| **1. Start.** Drop a game PKG or dump folder on the window, or use **Open game PKG…** / **Open dump folder…**.<br><br>You can also drag a PKG onto `PS4PkgUpdater.exe`, or run `PS4PkgUpdater.exe game.pkg`. | ![Start](docs/screenshots/01-start.png) |
+| **2. Game info and update check.** The game card shows its metadata and a source badge (**fPKG**, **Dump folder** or **Retail**). The app checks PlayStation servers straight away. If the game or its update supports PS4 Pro, the gold **★ PS4 PRO READY** badge appears. | ![Game loaded](docs/screenshots/02-game-loaded-update-check.png) |
+| **3. Download the update.** Click **⬇ Download update**. The status bar shows the part number, how much has downloaded and the speed. **Cancel** stops the download; the next download continues from where it stopped. Files go to `<output folder>\Updates`. | ![Downloading](docs/screenshots/03-downloading-official-update.png) |
+| **4. Official updates are retail-encrypted.** You can download and inspect them, but you can't merge them. The app explains why and disables **Merge**. ([Why?](docs/HOW-IT-WORKS.md#7-which-inputs-can-be-merged)) | ![Retail update](docs/screenshots/04-official-update-is-retail-encrypted.png) |
+| **5. Choose a mergeable update.** Click **PKG…** for an fPKG update, or **Folder…** for a decrypted update dump. The hint line confirms what will be built. | ![Ready to merge](docs/screenshots/05-ready-to-merge.png) |
+| **6. Merge.** Click **⚙ Merge & build PKG**. The app extracts the game, applies the update and builds the new PKG, and shows progress in the status bar. | ![Merging](docs/screenshots/06-merging.png) |
+| **7. Done.** The merged PKG is saved in the output folder as `<CONTENT-ID>-A<appver>-V<ver>-merged.pkg`. **Open folder** shows it in Explorer. | ![Merge complete](docs/screenshots/07-merge-complete.png) |
+| **8. The merged game.** Loading the result shows the game at the update's version (here v01.11), with PS4 Pro support built in. | ![Merged PKG](docs/screenshots/08-merged-pkg-loaded.png) |
+| **9. Dump folders.** A decrypted dump of a disc game and its update can be merged the same way. | ![Dump folders](docs/screenshots/09-dump-folders.png) |
 
-Merging needs free disk space of about **2× the game size plus the update size**, because the content is unpacked to a temporary folder first.
+> The screenshots come from the real app running on a GitHub Windows machine. The update data, PS4 Pro check and download are **live from Sony's servers** (CUSA00552, update v01.11). The game being merged is a generated **Demo Game** with dummy content. See [how the screenshots are made](docs/HOW-IT-WORKS.md#9-how-the-screenshots-are-made).
 
-## ⚠ Important limitation: encryption
+## What can be merged
 
-PKG metadata such as `param.sfo`, the icon and the PS4 Pro flag is not encrypted, so the app can **inspect any PKG** and **download any update**.
-The game data inside a PKG (the PFS image) is encrypted, though:
-
-| Package | Inspect / Pro check | Download | Merge |
+| Game ↓ / Update → | fPKG update | Update dump folder | Official / retail update PKG |
 |---|---|---|---|
-| Fake PKG (fPKG, zero passcode / public fake keys) | ✅ | n/a | ✅ |
-| Retail PKG / **official updates downloaded from Sony** | ✅ | ✅ | ❌ |
+| **fPKG game** | ✅ | ✅ | ❌ |
+| **Game dump folder** (e.g. a disc game dumped on your PS4) | ✅ | ✅ | ❌ |
+| **Retail game PKG** | ❌ | ❌ | ❌ |
 
-Official updates are encrypted with Sony's console keys. This app does not include those keys and does not try to get around that encryption.
-To merge, **both** the game and the update must be fake PKGs, such as packages you built or converted yourself. The app labels each PKG as **fPKG** or **Retail** and explains why a merge can't run.
+Every type of input can be **inspected** and **checked for PS4 Pro support and updates**. Retail packages, including the **official updates downloaded from Sony**, are encrypted with keys that only exist inside the console. This app doesn't include those keys and doesn't try to get around that encryption. To merge a game you own, use dumps from your own console: dump the game and its installed update, then merge the dump folders or fPKGs.
 
 Only use this tool with games you own, and follow the laws where you live.
 
+## How it works
+
+The full technical explanation is in **[docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)**. It covers the PKG format, how PS4 Pro detection works (`param.sfo` `ATTRIBUTE` bit `0x00800000`, read from Sony's servers with two small range requests), the update-server protocol, the download, the merge steps and a code map.
+
 ## Building from source
 
-Requirements: .NET 8 SDK (Windows, or Linux/macOS with the official Microsoft SDK, which includes the WindowsDesktop targets).
+You need the .NET 8 SDK. On Windows, or on Linux/macOS with Microsoft's official SDK, which includes the WindowsDesktop targets.
 
 ```bash
 dotnet test tests/PS4PkgUpdater.Tests
+```
+
+```bash
 dotnet publish src/PS4PkgUpdater/PS4PkgUpdater.csproj -c Release -o publish
 ```
 
-`publish/PS4PkgUpdater.exe` is the single-file app. GitHub Actions (`.github/workflows/build.yml`) builds and tests every push. When you push a `v*` tag, it attaches the exe to the matching GitHub release.
-
-### Project layout
-
-| Path | Purpose |
-|---|---|
-| `src/PS4PkgUpdater` | WPF GUI (MVVM, custom dark theme) |
-| `src/PS4PkgUpdater.Core/PkgInspector.cs` | Reads PKG header, `param.sfo`, icon, PS4 Pro flag |
-| `src/PS4PkgUpdater.Core/PsnUpdateClient.cs` | Sony update-server client: update XML, manifest, ranged Pro probe, resumable download |
-| `src/PS4PkgUpdater.Core/PkgMerger.cs` | Extracts base and patch, overlays files, fixes `param.sfo`, rebuilds the PKG |
-| `external/LibOrbisPkg` | Vendored [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) (LGPL-3.0) for PKG/PFS reading and building |
-| `tests/` | xUnit tests, including an end-to-end merge of generated fake PKGs |
-
-### Technical notes
-
-- Update XML: `https://gs-sec.ww.np.dl.playstation.net/plo/np/{TITLEID}/{HMAC-SHA256("np_"+TITLEID)}/{TITLEID}-ver.xml`, using the well-known public key that open-source update checkers use.
-- Sony's update hosts use certificates from Sony's own CA. The app relaxes TLS validation **only** for `*.playstation.net`.
-- The PS4 Pro flag is `param.sfo` `ATTRIBUTE` bit 23 (`0x00800000`, "supports NEO mode").
+* `publish/PS4PkgUpdater.exe` is the single-file app.
+* **Build workflow** (`.github/workflows/build.yml`): runs the tests and builds the exe on every push. When a GitHub release is published, it attaches `PS4PkgUpdater.exe` to it.
+* **Screenshots workflow** (`.github/workflows/screenshots.yml`): runs `tools/ScreenshotTool` on Windows and publishes the images to the `screenshots` branch.
 
 ## License
 
-MIT for this project's code. LibOrbisPkg is LGPL-3.0, see `LICENSE`.
+MIT for this project's code. The bundled [LibOrbisPkg](https://github.com/maxton/LibOrbisPkg) is LGPL-3.0. See [LICENSE](LICENSE).

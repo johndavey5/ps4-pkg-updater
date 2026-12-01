@@ -1,0 +1,187 @@
+# How PS4 PKG Updater works
+
+This page explains what happens inside the app at each step: what a PS4 PKG contains, how the app finds and downloads updates, how it detects PS4 Pro support, and how a merge works.
+
+- [1. What's inside a PS4 PKG](#1-whats-inside-a-ps4-pkg)
+- [2. Loading a game](#2-loading-a-game)
+- [3. Detecting PS4 Pro enhancements](#3-detecting-ps4-pro-enhancements)
+- [4. Finding the latest update on PlayStation servers](#4-finding-the-latest-update-on-playstation-servers)
+- [5. Downloading an update](#5-downloading-an-update)
+- [6. Merging an update into a game](#6-merging-an-update-into-a-game)
+- [7. Which inputs can be merged](#7-which-inputs-can-be-merged)
+- [8. Code map](#8-code-map)
+- [9. How the screenshots are made](#9-how-the-screenshots-are-made)
+
+---
+
+## 1. What's inside a PS4 PKG
+
+A PS4 `.pkg` file has two parts:
+
+```
+┌────────────────────────────────────────────────────────────┐
+│ PKG header (magic 7F 43 4E 54 = "\x7FCNT", big-endian)      │
+│   content ID, content type, offsets, flags                  │
+├────────────────────────────────────────────────────────────┤
+│ Entry table + entries ("sce_sys" metadata)                  │
+│   param.sfo   ← title, versions, PS4 Pro flag   (plain)     │
+│   icon0.png   ← game icon                       (plain)     │
+│   keys, digests, license, PlayGo chunk data …               │
+├────────────────────────────────────────────────────────────┤
+│ PFS image  (the actual game files: eboot.bin, data, …)      │
+│   outer PFS — encrypted (AES-XTS)                           │
+│     └─ pfs_image.dat — inner PFS, compressed (PFSC)         │
+└────────────────────────────────────────────────────────────┘
+```
+
+* **The metadata entries are not encrypted** (`param.sfo`, `icon0.png`). Any PKG's title, versions and PS4 Pro flag can be read, whether it's retail or fake.
+* **The game files are encrypted.** The key to the PFS image (the *EKPFS*) is stored in the package in encrypted form:
+  * **Fake PKGs (fPKG)** use publicly known "fake" keys, and either the zero passcode `00000000000000000000000000000000` or the fake RSA keyset. Their files can be decrypted.
+  * **Retail PKGs** (games from the PlayStation Store and **official updates from Sony's servers**) are protected by keys that only exist inside the console. This app does **not** have those keys.
+
+A **dump folder** is the decrypted form of a game or update: a folder with `sce_sys/param.sfo` next to `eboot.bin` and the other files. It's what a dumping tool writes when you dump a game you've installed on your own console, for example from a retail disc.
+
+## 2. Loading a game
+
+When you drop a PKG on the window (or use **Open game PKG…** / **Open dump folder…**), [`PkgInspector`](../src/PS4PkgUpdater.Core/PkgInspector.cs) does the following:
+
+1. Checks the magic bytes, then reads the header and entry table with LibOrbisPkg's `PkgReader`.
+2. Reads `param.sfo`: `TITLE`, `TITLE_ID`, `CONTENT_ID`, `CATEGORY` (`gd` = game, `gp` = patch), `APP_VER`, `VERSION`, `SYSTEM_VER` (required firmware) and `ATTRIBUTE`.
+3. Reads `icon0.png` and shows it in the game card.
+4. Checks whether the files can be decrypted. It computes the EKPFS from the zero passcode or the fake keys, then tries to open the inner `pfs_image.dat`. If that works, the PKG gets the **fPKG** badge; otherwise it gets **Retail (encrypted)**.
+   For a dump folder, it reads `sce_sys/param.sfo` and `sce_sys/icon0.png` straight from disk. The folder gets the **Dump folder** badge.
+
+![Game loaded](screenshots/02-game-loaded-update-check.png)
+
+If the file is an update rather than a game, the app says so. It asks you to load the base game first, then select the update in step 2.
+
+## 3. Detecting PS4 Pro enhancements
+
+PS4 Pro support is a bit in the `ATTRIBUTE` field of `param.sfo`:
+
+| Bit | Mask | Meaning |
+|---|---|---|
+| 14 | `0x00004000` | Supports PlayStation VR |
+| **23** | **`0x00800000`** | **Supports NEO mode (PS4 Pro)** |
+| 26 | `0x04000000` | Requires PlayStation VR |
+| 29 | `0x20000000` | Supports HDR |
+
+Many games got PS4 Pro support in a **patch**, not in the original release. So the app checks two places:
+
+1. **The game's own `param.sfo`.** If the bit is set, you see "This game supports PS4 Pro enhanced mode".
+2. **The latest update's `param.sfo`, fetched remotely.** The app doesn't download the whole update for this. It sends two small HTTP range requests:
+   * bytes `0–64 KB` of the update file, to read the PKG header and entry table, find entry `0x1000` (`param.sfo`) and get its offset and size
+   * exactly those bytes, to download `param.sfo` itself (a few KB)
+
+   If that `param.sfo` has the NEO bit, you see **"★ This update includes PS4 Pro enhancements"**.
+
+If either check is positive, the gold **★ PS4 PRO READY** badge appears on the game.
+
+## 4. Finding the latest update on PlayStation servers
+
+[`PsnUpdateClient`](../src/PS4PkgUpdater.Core/PsnUpdateClient.cs) uses Sony's public title-update service, the same one the console uses:
+
+```
+https://gs-sec.ww.np.dl.playstation.net/plo/np/{TITLE_ID}/{HASH}/{TITLE_ID}-ver.xml
+HASH = lowercase hex of HMAC-SHA256(key, "np_" + TITLE_ID)
+key  = AD62E37F905E06BC19593142281C112CEC0E7EC3E97EFDCAEFCDBAAFA6378D84
+```
+
+The key is public and is used by open-source update checkers. It only turns a title ID into a URL; it can't decrypt anything. The XML looks like this:
+
+```xml
+<titlepatch titleid="CUSA00552">
+  <tag name="…" mandatory="false">
+    <package version="01.11" size="369232896" content_id="UP9000-CUSA00552_00-…"
+             system_ver="…" type="cumulative" manifest_url="http://…/…json">
+      <paramsfo><title>The Last of Us™ Remastered</title></paramsfo>
+    </package>
+  </tag>
+</titlepatch>
+```
+
+`manifest_url` points to a JSON file that lists the download **pieces**. Large updates are split into parts of about 4 GB:
+
+```json
+{ "originalFileSize": 369232896, "numberOfSplitFiles": 1,
+  "pieces": [ { "url": "http://gs2.ww.prod.dl.playstation.net/…_0.pkg",
+                "fileOffset": 0, "fileSize": 369232896, "hashValue": "…sha1…" } ] }
+```
+
+A 404 response or an empty response means the title has no updates.
+Sony's update hosts use certificates from Sony's own certificate authority. The app accepts those **only for `*.playstation.net`**; every other host gets normal certificate checks.
+
+## 5. Downloading an update
+
+![Downloading](screenshots/03-downloading-official-update.png)
+
+* The app writes each piece straight to its `fileOffset` in a single output `.pkg`, so multi-part updates come out as one file.
+* Each piece is hashed while it downloads (SHA-1, or SHA-256 when the hash is 64 hex characters) and checked against the manifest.
+* Finished pieces are recorded in `<file>.pkg.progress`. If the download is interrupted, the next one skips the finished pieces.
+* Network errors are retried up to 3 times, with an increasing wait between tries.
+* Updates are saved to `<output folder>\Updates\`.
+
+After downloading, the app loads the update as the merge input automatically. Official updates are retail-encrypted, so the app shows why it can't merge this file and disables the Merge button:
+
+![Official update is retail encrypted](screenshots/04-official-update-is-retail-encrypted.png)
+
+## 6. Merging an update into a game
+
+![Ready to merge](screenshots/05-ready-to-merge.png)
+
+[`PkgMerger`](../src/PS4PkgUpdater.Core/PkgMerger.cs) works in a temporary folder inside the output folder:
+
+1. **Validate.** The game must be `CATEGORY=gd` and the update `CATEGORY=gp`. Both must have the same title ID, and both must be readable (fPKG or dump folder).
+2. **Extract the game.**
+   * *fPKG:* writes the `sce_sys` entries (`param.sfo`, icons, `changeinfo`, trophies, …) to `sce_sys/`, then decrypts the outer PFS and decompresses the inner PFS (PFSC) to extract every file.
+   * *Dump folder:* copies the folder.
+3. **Apply the update.** It extracts or copies the update **over** the game. Changed files are replaced, new files are added, and files the update doesn't touch stay the same. PS4 patches carry complete copies of changed files, so this is the same as installing the update.
+4. **Fix the metadata.**
+   * The update's `param.sfo` becomes the game's `param.sfo`, which brings the new `APP_VER` and the PS4 Pro flag. Its `CATEGORY` is changed from `gp` to `gd` so it's a game again. `PUBTOOLINFO`/`PUBTOOLVER` are removed and regenerated, and the creation date is kept.
+   * `keystone` and package metadata (PlayGo chunks, license, digests) are deleted. The builder generates new ones.
+5. **Build.** The app makes a GP4 project with every file and builds a new **fake PKG** using LibOrbisPkg's `PkgBuilder`. The output name is
+   `<CONTENT-ID>-A<APP_VER>-V<VERSION>-merged.pkg`.
+6. **Clean up.** It deletes the temporary folder. The output is written to a `.tmp` file first and renamed only when it's complete.
+
+![Merging](screenshots/06-merging.png)
+![Merge complete](screenshots/07-merge-complete.png)
+
+The result is a single game PKG at the update's version. If the update added PS4 Pro support, the merged game has the Pro flag itself:
+
+![Merged PKG loaded](screenshots/08-merged-pkg-loaded.png)
+
+**Disk space:** a merge needs about twice the game size plus the update size free on the output drive. The app warns you if there's less.
+
+## 7. Which inputs can be merged
+
+| Game ↓ / Update → | fPKG update | Update dump folder | Official / retail update PKG |
+|---|---|---|---|
+| **fPKG game** | ✅ | ✅ | ❌ encrypted |
+| **Game dump folder** (e.g. a disc game dumped on your PS4) | ✅ | ✅ | ❌ encrypted |
+| **Retail game PKG** | ❌ encrypted | ❌ encrypted | ❌ encrypted |
+
+![Dump folders](screenshots/09-dump-folders.png)
+
+**Why official and retail packages can't be merged:** their files are encrypted with keys that only exist inside the PS4. Decrypting them would mean getting around Sony's copy protection, and this app doesn't do that. For a game you own, you can merge from dumps made on your own console: dump the game (for example from your disc) and the update you installed, then merge the two dump folders, or one dump folder and one fPKG.
+
+## 8. Code map
+
+| File | Responsibility |
+|---|---|
+| `src/PS4PkgUpdater.Core/PkgInspector.cs` | PKG and dump-folder metadata, decryptability check, header parser for remote probing |
+| `src/PS4PkgUpdater.Core/PsnUpdateClient.cs` | Update XML URL, XML and manifest parsing, PS4 Pro probe with range requests, resumable verified download |
+| `src/PS4PkgUpdater.Core/PkgMerger.cs` | Validation, extraction, overlay, `param.sfo` fixes, PKG build |
+| `src/PS4PkgUpdater.Core/SfoAttributes.cs` | `ATTRIBUTE` flag bits |
+| `src/PS4PkgUpdater/ViewModels/MainViewModel.cs` | GUI logic (MVVM): commands, progress, activity log |
+| `src/PS4PkgUpdater/MainWindow.xaml`, `Theme.xaml` | The dark Fluent-style user interface |
+| `external/LibOrbisPkg/` | PKG/PFS reading, decryption with fake keys, and PKG building (LGPL-3.0) |
+| `tests/PS4PkgUpdater.Tests/` | Unit tests and end-to-end merge tests (fPKG and dump folder, in every combination) |
+| `tools/ScreenshotTool/` | Runs the real app and captures the screenshots in this document |
+
+## 9. How the screenshots are made
+
+The screenshots aren't mock-ups. The [Screenshots workflow](../.github/workflows/screenshots.yml) runs [`tools/ScreenshotTool`](../tools/ScreenshotTool/Program.cs) on a GitHub Windows machine. The tool opens the real app window and runs through each feature:
+
+* The **update information, PS4 Pro check and download are live from Sony's servers**, for title ID **CUSA00552** (*The Last of Us™ Remastered*). Its update v01.11 adds PS4 Pro support. The download in screenshot 3 is that real 352 MB official update.
+* The **game and update being merged are a generated "Demo Game"** (random file contents, labelled DEMO and UPDATE). It uses the same title ID so that the live update data matches. No copyrighted game content is used.
+* The paths shown (`C:\Users\runneradmin\…`) are the build machine's temporary folder.
