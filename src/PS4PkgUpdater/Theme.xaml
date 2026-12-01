@@ -12,7 +12,7 @@
   <Color x:Key="AccentColor">#4F7BFF</Color>
   <Color x:Key="Accent2Color">#8A4FFF</Color>
   <SolidColorBrush x:Key="Bg" Color="#0F1222" />
-  <SolidColorBrush x:Key="Card" Color="#1A1F33" />
+  <SolidColorBrush x:Key="CardBg" Color="#1A1F33" />
   <SolidColorBrush x:Key="CardBorder" Color="#2A3150" />
   <SolidColorBrush x:Key="Ghost" Color="#252B45" />
   <SolidColorBrush x:Key="GhostHover" Color="#2F3656" />
@@ -68,7 +68,7 @@
 
   <!-- Containers -->
   <Style x:Key="Card" TargetType="Border">
-    <Setter Property="Background" Value="{StaticResource Card}" />
+    <Setter Property="Background" Value="{StaticResource CardBg}" />
     <Setter Property="BorderBrush" Value="{StaticResource CardBorder}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="14" />
@@ -259,12 +259,12 @@
             <Border x:Name="bd" Background="{StaticResource InputBg}" BorderBrush="{StaticResource InputBorder}" BorderThickness="1" CornerRadius="6" />
             <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                               Margin="12,0,34,0" VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False" />
-            <TextBlock x:Name="placeholder" Text="{TemplateBinding Tag}" Foreground="{StaticResource TextSecondary}" Margin="12,0,34,0"
+            <TextBlock x:Name="placeholder" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{StaticResource TextSecondary}" Margin="12,0,34,0"
                        VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis" />
             <ToggleButton Style="{StaticResource ComboToggle}" Focusable="False"
                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-              <Border Background="{StaticResource Card}" BorderBrush="{StaticResource InputBorder}" BorderThickness="1" CornerRadius="6"
+              <Border Background="{StaticResource CardBg}" BorderBrush="{StaticResource InputBorder}" BorderThickness="1" CornerRadius="6"
                       MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="300" Margin="0,4,0,0" Padding="4">
                 <ScrollViewer>
                   <ItemsPresenter />

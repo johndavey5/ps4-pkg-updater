@@ -32,11 +32,21 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        _out = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
+        Directory.CreateDirectory(_out);
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        try
         {
-            Source = new Uri("pack://application:,,,/PS4PkgUpdater;component/Theme.xaml"),
-        });
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/PS4PkgUpdater;component/Theme.xaml"),
+            });
+        }
+        catch (Exception ex)
+        {
+            File.WriteAllText(Path.Combine(_out, "screenshots-log.txt"), "FATAL loading Theme.xaml: " + ex);
+            return 1;
+        }
         var exit = 0;
         app.Startup += async (_, _) =>
         {
