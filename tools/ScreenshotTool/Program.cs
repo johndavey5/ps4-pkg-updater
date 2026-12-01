@@ -109,6 +109,7 @@ public static class Program
         Log("Demo content generated.");
 
         // 3. Show the real window.
+        AppSettings.InMemoryOnly = true; // never touch the real settings file
         MainViewModel vm = null!;
         vm = new MainViewModel
         {
@@ -118,7 +119,7 @@ public static class Program
         vm.OutputFolder = Path.Combine(work, "output");
         _win = new MainWindow(vm, processCommandLine: false)
         {
-            Width = 1280, Height = 860, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0,
+            Width = 1100, Height = 770, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0,
         };
         _win.Show();
         await Settle();
@@ -176,11 +177,11 @@ public static class Program
         await Settle();
         await Shot("09-dump-folders");
 
-        // 10. "Updated dump files only" option: apply the update to the dump folder without building a PKG.
-        vm.OutputDumpFolder = true;
+        // 10. "Update dump files" mode: apply the update to the dump folder without building a PKG.
+        vm.Mode = BuildMode.UpdateDumpFiles;
         await Settle();
         await Shot("10-update-dump-files-option");
-        await vm.MergeAsync();
+        await vm.RunAsync();
         await Settle();
         await Shot("11-dump-files-updated");
         if (vm.LastOutputFile is { } updatedDump)
@@ -188,13 +189,13 @@ public static class Program
             var info = PkgInspector.Inspect(updatedDump);
             Log($"Updated dump: {updatedDump} v{info.AppVersion} pro={info.IsPs4ProEnhanced} cat={info.Category}");
         }
-        vm.OutputDumpFolder = false;
 
-        // 12. Build a PKG straight from a game dump folder (no update merged).
+        // 12. "Dump → PKG" mode: build a PKG straight from a game dump folder (no update merged).
         await vm.LoadGameAsync(baseDir);
+        vm.Mode = BuildMode.DumpToPkg;
         await Settle();
         await Shot("12-build-pkg-from-dump");
-        await vm.BuildPkgFromDumpAsync();
+        await vm.RunAsync();
         await Settle();
         await Shot("13-pkg-built-from-dump");
         if (vm.LastOutputFile is { } built && File.Exists(built))
@@ -202,6 +203,13 @@ public static class Program
             var info = PkgInspector.Inspect(built);
             Log($"Built from dump: {built} {Format.Bytes(info.FileSize)} v{info.AppVersion} fake={info.IsFakePkg} cat={info.Category}");
         }
+
+        // 14. Advanced options (same settings panel as PS3 Disc to PKG).
+        vm.Mode = BuildMode.MergeToPkg;
+        await vm.LoadGameAsync(basePkg);
+        vm.ShowAdvanced = true;
+        await Settle();
+        await Shot("14-advanced-options");
 
         _win.Close();
         try { Directory.Delete(work, true); } catch { }

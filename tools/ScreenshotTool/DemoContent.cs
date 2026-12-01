@@ -39,6 +39,7 @@ internal static class DemoContent
         sfo.Values.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
         File.WriteAllBytes(Path.Combine(dir, "sce_sys", "param.sfo"), sfo.Serialize());
         File.WriteAllBytes(Path.Combine(dir, "sce_sys", "icon0.png"), MakeIcon(title, category == "gp" ? "UPDATE " + appVer : "DEMO", c1, c2));
+        File.WriteAllBytes(Path.Combine(dir, "sce_sys", "pic1.png"), MakeBackground(title, c1, c2));
         var rnd = new Random(titleId.GetHashCode() ^ appVer.GetHashCode());
         foreach (var (rel, size) in randomFiles)
         {
@@ -69,6 +70,30 @@ internal static class DemoContent
         }
         new PkgBuilder(PkgProperties.FromGp4(project, srcDir)).Write(outPath, _ => { });
         return outPath;
+    }
+
+    /// <summary>1920x1080 background art (pic1.png) with diagonal stripes and the title.</summary>
+    private static byte[] MakeBackground(string title, Color c1, Color c2)
+    {
+        const int W = 1920, H = 1080;
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(new LinearGradientBrush(c1, c2, 30), null, new Rect(0, 0, W, H));
+            var stripe = new Pen(new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)), 3);
+            for (var x = -H; x < W; x += 36) dc.DrawLine(stripe, new Point(x, H), new Point(x + H, 0));
+            var face = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Black, FontStretches.Normal);
+            var t = new FormattedText(title, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 260,
+                new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)), 1);
+            dc.DrawText(t, new Point(80, H / 2.0 - t.Height / 2 - 120));
+        }
+        var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var ms = new MemoryStream();
+        enc.Save(ms);
+        return ms.ToArray();
     }
 
     private static byte[] MakeIcon(string title, string tag, Color c1, Color c2)

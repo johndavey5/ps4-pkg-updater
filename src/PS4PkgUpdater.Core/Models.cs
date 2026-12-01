@@ -14,6 +14,20 @@ public sealed class PkgInfo
     public uint SystemVersion { get; init; }
     public SfoAttributes Attributes { get; init; }
     public byte[]? Icon { get; init; }
+    /// <summary>pic1.png — the game's full-screen background art, if present.</summary>
+    public byte[]? Background { get; init; }
+
+    /// <summary>Region from the Content ID's service prefix (UP… = USA, EP… = Europe, …).</summary>
+    public string Region => ContentId.Length > 0 ? ContentId[0] switch
+    {
+        'U' => "USA",
+        'E' => "Europe",
+        'J' => "Japan",
+        'H' => "Asia",
+        'K' => "Korea",
+        'I' => "Internal",
+        _ => "",
+    } : "";
 
     /// <summary>True when the PFS image can be decrypted with the publicly known fake-PKG keys.</summary>
     public bool IsFakePkg { get; init; }
@@ -109,4 +123,5 @@ public sealed class UpdateInfo
 }
 
 /// <summary>Progress report for long running operations.</summary>
-public readonly record struct OperationProgress(string Stage, double Fraction, string? Detail = null);
+public readonly record struct OperationProgress(string Stage, double Fraction, string? Detail = null,
+    long BytesDone = 0, long BytesTotal = 0, double BytesPerSecond = 0);

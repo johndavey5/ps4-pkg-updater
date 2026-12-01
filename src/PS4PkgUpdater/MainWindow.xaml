@@ -2,292 +2,361 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:PS4PkgUpdater"
-        Title="PS4 PKG Updater" Width="1180" Height="800" MinWidth="900" MinHeight="680"
+        xmlns:vm="clr-namespace:PS4PkgUpdater.ViewModels"
+        Title="PS4 PKG Updater" Width="1100" Height="770" MinWidth="940" MinHeight="680"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}"
-        Foreground="{StaticResource TextPrimary}" FontFamily="Segoe UI Variable Text, Segoe UI"
+        Foreground="{StaticResource TextPrimary}" FontFamily="{StaticResource UiFont}" FontSize="13"
         Icon="Assets/app.ico" AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>
     <local:VisibleWhenConverter x:Key="Vis" />
-    <local:BytesConverter x:Key="Bytes" />
+    <local:StatusBrushConverter x:Key="StatusBrush" />
+    <local:ChevronConverter x:Key="Chevron" />
   </Window.Resources>
 
-  <Grid Margin="24,18,24,18">
+  <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
-      <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
     <!-- ===== Header ===== -->
-    <DockPanel Margin="0,0,0,18" LastChildFill="True">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center">
-        <Button Style="{StaticResource GhostButton}" Content="Clear" Command="{Binding ClearCommand}" Margin="0,0,8,0" />
-        <Button Content="Open dump folder…" Command="{Binding BrowseGameFolderCommand}" Margin="0,0,8,0"
-                ToolTip="A decrypted game folder dumped from your own PS4 (e.g. from a disc), containing sce_sys\param.sfo" />
-        <Button Style="{StaticResource PrimaryButton}" Content="Open game PKG…" Command="{Binding BrowseGameCommand}" />
-      </StackPanel>
-      <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{StaticResource AccentGradient}" VerticalAlignment="Center">
-        <Path Data="M12,2 L18,9 H14 V13 H10 V9 H6 Z M4,14 H20 V22 H4 Z M4,17 H20" Stroke="White" StrokeThickness="1.6"
-              Fill="Transparent" Stretch="Uniform" Margin="10" />
-      </Border>
-      <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-        <TextBlock Text="PS4 PKG Updater" FontSize="22" FontWeight="Bold" />
-        <TextBlock Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis"
-                   Text="Check for the latest PS4 updates, detect PS4 Pro enhancements and merge updates into a single PKG." />
-      </StackPanel>
+    <Border Padding="24,14" Background="{StaticResource HeaderGradient}" BorderBrush="#20263F" BorderThickness="0,0,0,1">
+      <DockPanel>
+        <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="0">
+          <TextBlock Text="{Binding Source={x:Static vm:MainViewModel.AppVersion}}" FontSize="12" Style="{StaticResource Muted}" />
+        </Border>
+        <Image Source="Assets/app.png" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" />
+        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+          <TextBlock Text="PS4 PKG Updater" FontSize="22" FontWeight="Bold" />
+          <TextBlock Style="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis"
+                     Text="Update PS4 games, detect PS4 Pro enhancements and build PKGs from games and dumps — in one click" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
 
-    </DockPanel>
-
-    <!-- ===== Body ===== -->
-    <Grid Grid.Row="1">
+    <Grid Grid.Row="1" Margin="20">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="380" />
-        <ColumnDefinition Width="18" />
         <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="340" />
       </Grid.ColumnDefinitions>
 
-      <!-- Game card -->
-      <Border Style="{StaticResource Card}">
-        <Grid>
-          <!-- Drop zone (no game) -->
-          <Border x:Name="DropZone" CornerRadius="12" BorderThickness="2" BorderBrush="{StaticResource BorderBrush}"
-                  Background="#0FFFFFFF" Cursor="Hand" MouseLeftButtonUp="OnDropZoneClick"
-                  Visibility="{Binding HasGame, Converter={StaticResource Vis}, ConverterParameter=invert}">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20">
-              <Border Width="72" Height="72" CornerRadius="36" Background="{StaticResource Surface2}" HorizontalAlignment="Center">
-                <Path Data="M12,3 L12,15 M7,10 L12,15 L17,10 M4,19 H20" Stroke="{StaticResource Accent}" StrokeThickness="2"
-                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Margin="20" />
-              </Border>
-              <TextBlock Text="Drop a PS4 game PKG here" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,4" />
-              <TextBlock Style="{StaticResource Muted}" Text="or a decrypted game dump folder" HorizontalAlignment="Center" />
-              <TextBlock Style="{StaticResource Muted}" Text="click to browse" HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="11" />
-            </StackPanel>
-          </Border>
+      <!-- ===== Left column ===== -->
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="16" />
+          <RowDefinition Height="*" MinHeight="190" />
+          <RowDefinition Height="16" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-          <!-- Game details -->
-          <DockPanel Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
-          <Button DockPanel.Dock="Bottom" Margin="0,14,0,0" Command="{Binding BuildPkgFromDumpCommand}" HorizontalAlignment="Stretch"
-                      Visibility="{Binding IsGameDump, Converter={StaticResource Vis}}"
-                      ToolTip="Turn this game dump folder into a fake PKG as it is — no update is merged. The PKG is saved to the output folder.">
+        <!-- 1 · Source -->
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource H2}" Text="1 · SOURCE" Margin="0,0,0,10" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <ComboBox ItemsSource="{Binding RecentSources}" SelectedItem="{Binding SelectedSource}" Height="38"
+                        Tag="Drop a PS4 game PKG or game dump folder here, or browse…" IsEnabled="{Binding IsIdle}"
+                        ToolTip="Recently opened games" />
+              <Button Grid.Column="1" Margin="8,0,0,0" Height="38" Command="{Binding BrowseGameCommand}"
+                      ToolTip="Open a PS4 game PKG (fake PKG or retail)">
                 <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="📦" Margin="0,0,8,0" />
-                  <TextBlock Text="Build PKG from this dump (no update)" />
+                  <Path Data="{StaticResource PackageIcon}" Fill="{StaticResource TextPrimary}" Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" />
+                  <TextBlock Text="PKG" />
                 </StackPanel>
               </Button>
-          <ScrollViewer VerticalScrollBarVisibility="Auto">
-            <StackPanel>
-              <Grid>
-                <Border CornerRadius="12" Height="220" Width="220" HorizontalAlignment="Center" Background="{StaticResource Surface2}" ClipToBounds="True">
-                  <Border.Clip>
-                    <RectangleGeometry Rect="0,0,220,220" RadiusX="12" RadiusY="12" />
-                  </Border.Clip>
-                  <Image Source="{Binding GameIcon}" Stretch="UniformToFill" />
+              <Button Grid.Column="2" Margin="8,0,0,0" Height="38" Command="{Binding BrowseGameFolderCommand}"
+                      ToolTip="Open a game dump folder (the folder that contains sce_sys), e.g. a disc game dumped on your own PS4">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource FolderIcon}" Fill="{StaticResource TextPrimary}" Width="15" Height="15" Stretch="Uniform" Margin="0,0,7,0" />
+                  <TextBlock Text="Dump folder" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 2 · Game -->
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="0" ClipToBounds="True">
+          <Grid>
+            <Grid.Clip>
+              <RectangleGeometry Rect="0,0,2000,2000" />
+            </Grid.Clip>
+            <!-- background art (pic1.png) -->
+            <Image Source="{Binding GameBackground}" Stretch="UniformToFill" Opacity="0.22" />
+            <Border>
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#001A1F33" Offset="0" />
+                  <GradientStop Color="#F01A1F33" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+
+            <!-- empty state -->
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20"
+                        Visibility="{Binding HasGame, Converter={StaticResource Vis}, ConverterParameter=invert}">
+              <Path Data="{StaticResource GamepadIcon}" Fill="#3A4470" Width="84" Height="84" Stretch="Uniform" HorizontalAlignment="Center" />
+              <TextBlock Text="No game loaded" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,6" />
+              <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" MaxWidth="460" TextAlignment="Center"
+                         Text="Drop a PS4 game PKG or a game dump folder onto the window, or use PKG / Dump folder above. Updates can be dropped once a game is loaded." />
+            </StackPanel>
+
+            <!-- game details -->
+            <Grid Margin="22,18,22,20" Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Command="{Binding CheckUpdatesCommand}" ToolTip="Look for the latest official update on the PlayStation update server">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="{StaticResource RefreshIcon}" Fill="{StaticResource TextPrimary}" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0" />
+                      <TextBlock Text="Check for updates" FontSize="12" />
+                    </StackPanel>
+                  </Button>
+                  <Button Margin="8,0,0,0" Command="{Binding DownloadCommand}" Background="{StaticResource ChipBlue}"
+                          Visibility="{Binding HasLatestUpdate, Converter={StaticResource Vis}}"
+                          ToolTip="Download the official update from Sony's servers (resumable, hash-checked)">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="{StaticResource DownloadIcon}" Fill="{StaticResource TextPrimary}" Width="13" Height="13" Stretch="Uniform" Margin="0,0,6,0" />
+                      <TextBlock Text="Download update" FontSize="12" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+                <TextBlock Style="{StaticResource H2}" Text="2 · GAME" />
+              </DockPanel>
+
+              <!-- update chips -->
+              <WrapPanel Grid.Row="1" Margin="0,10,0,0" HorizontalAlignment="Right">
+                <Border Style="{StaticResource Chip}" Visibility="{Binding UpdateChipText, Converter={StaticResource Vis}}">
+                  <TextBlock Text="{Binding UpdateChipText}" FontSize="12" />
                 </Border>
-                <!-- PS4 PRO READY ribbon -->
-                <Border Background="{StaticResource ProGradient}" CornerRadius="8" Padding="10,5" HorizontalAlignment="Center"
-                        VerticalAlignment="Bottom" Margin="0,0,0,-12"
-                        Visibility="{Binding IsProReady, Converter={StaticResource Vis}}" ToolTip="{Binding ProStatusText}">
-                  <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" ShadowDepth="0" Color="#F5A623" Opacity="0.6" />
-                  </Border.Effect>
+                <Border Style="{StaticResource Chip}" Background="#33F5C542" BorderBrush="#88F5C542" BorderThickness="1"
+                        Visibility="{Binding UpdateAddsPro, Converter={StaticResource Vis}}">
                   <StackPanel Orientation="Horizontal">
-                    <Path Data="M12,2 L15,9 L22,9.5 L16.5,14 L18.5,21 L12,17 L5.5,21 L7.5,14 L2,9.5 L9,9 Z" Fill="#1A1200"
-                          Stretch="Uniform" Width="14" Height="14" Margin="0,0,6,0" />
-                    <TextBlock Text="PS4 PRO READY" Foreground="#1A1200" FontWeight="Bold" FontSize="12" />
+                    <Path Data="{StaticResource StarIcon}" Fill="#F5C542" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" />
+                    <TextBlock Text="Update includes PS4 Pro enhancements" FontSize="12" FontWeight="SemiBold" Foreground="#F5C542" />
                   </StackPanel>
-                </Border>
-              </Grid>
-
-              <TextBlock Text="{Binding Game.Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,24,0,8"
-                         HorizontalAlignment="Center" TextAlignment="Center" />
-
-              <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,10">
-                <Border Style="{StaticResource Badge}">
-                  <TextBlock FontSize="11" Text="{Binding Game.AppVersion, StringFormat=v{0}}" />
-                </Border>
-                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsReadable, Converter={StaticResource Vis}}"
-                        ToolTip="Readable (fake PKG or decrypted dump) — can be merged">
-                  <TextBlock FontSize="11" Text="{Binding Game.SourceKind}" Foreground="{StaticResource Success}" />
-                </Border>
-                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsRetailPkg, Converter={StaticResource Vis}}"
-                        ToolTip="Retail-encrypted PKG — metadata can be read, but the game data cannot be merged">
-                  <TextBlock FontSize="11" Text="Retail (encrypted)" Foreground="{StaticResource Warning}" />
-                </Border>
-                <Border Style="{StaticResource Badge}">
-                  <TextBlock FontSize="11" Text="{Binding Game.CategoryDescription}" />
                 </Border>
               </WrapPanel>
 
-              <Border Background="{StaticResource Surface2}" CornerRadius="10" Padding="12,8" Margin="0,4,0,12"
-                      Visibility="{Binding ProStatusText, Converter={StaticResource Vis}}">
-                <TextBlock Text="{Binding ProStatusText}" TextWrapping="Wrap" FontSize="12" Style="{StaticResource Muted}" />
-              </Border>
-
-              <Grid>
+              <Grid Grid.Row="2" VerticalAlignment="Bottom">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
-                </Grid.RowDefinitions>
-                <TextBlock Style="{StaticResource Label}" Text="Title ID" />
-                <TextBlock Style="{StaticResource Value}" Grid.Column="1" Text="{Binding Game.TitleId}" />
-                <TextBlock Style="{StaticResource Label}" Grid.Row="1" Text="Content ID" />
-                <TextBlock Style="{StaticResource Value}" Grid.Row="1" Grid.Column="1" Text="{Binding Game.ContentId}" ToolTip="{Binding Game.ContentId}" />
-                <TextBlock Style="{StaticResource Label}" Grid.Row="2" Text="App version" />
-                <TextBlock Style="{StaticResource Value}" Grid.Row="2" Grid.Column="1" Text="{Binding Game.AppVersion}" />
-                <TextBlock Style="{StaticResource Label}" Grid.Row="3" Text="Required FW" />
-                <TextBlock Style="{StaticResource Value}" Grid.Row="3" Grid.Column="1" Text="{Binding Game.SystemVersionText}" />
-                <TextBlock Style="{StaticResource Label}" Grid.Row="4" Text="Size" />
-                <TextBlock Style="{StaticResource Value}" Grid.Row="4" Grid.Column="1" Text="{Binding Game.FileSize, Converter={StaticResource Bytes}}" />
-                <TextBlock Style="{StaticResource Label}" Grid.Row="5" Text="File" />
-                <TextBlock Style="{StaticResource Value}" Grid.Row="5" Grid.Column="1" Text="{Binding Game.FilePath}" ToolTip="{Binding Game.FilePath}" />
-              </Grid>
-            </StackPanel>
-          </ScrollViewer>
-          </DockPanel>
-        </Grid>
-      </Border>
+                <Grid VerticalAlignment="Bottom">
+                  <Border CornerRadius="10" Width="150" Height="150" Background="#252B45">
+                    <Border.Effect>
+                      <DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.5" />
+                    </Border.Effect>
+                  </Border>
+                  <Border CornerRadius="10" Width="150" Height="150">
+                    <Border.Background>
+                      <ImageBrush ImageSource="{Binding GameIcon}" Stretch="UniformToFill" />
+                    </Border.Background>
+                  </Border>
+                  <!-- PS4 PRO READY ribbon -->
+                  <Border Background="{StaticResource ProGradient}" CornerRadius="7" Padding="9,4" HorizontalAlignment="Center"
+                          VerticalAlignment="Bottom" Margin="0,0,0,-10" ToolTip="{Binding ProStatusText}"
+                          Visibility="{Binding IsProReady, Converter={StaticResource Vis}}">
+                    <Border.Effect>
+                      <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#F5A623" Opacity="0.6" />
+                    </Border.Effect>
+                    <StackPanel Orientation="Horizontal">
+                      <Path Data="{StaticResource StarIcon}" Fill="#1A1200" Width="12" Height="12" Stretch="Uniform" Margin="0,0,5,0" />
+                      <TextBlock Text="PS4 PRO READY" Foreground="#1A1200" FontWeight="Bold" FontSize="11" />
+                    </StackPanel>
+                  </Border>
+                </Grid>
 
-      <!-- Right column -->
+                <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Bottom">
+                  <TextBlock Text="{Binding Game.Title}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+                  <WrapPanel>
+                    <Border Style="{StaticResource Chip}" Background="{StaticResource ChipBlue}">
+                      <TextBlock Text="{Binding Game.TitleId}" FontWeight="SemiBold" FontSize="12" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}" Visibility="{Binding Game.Region, Converter={StaticResource Vis}}">
+                      <TextBlock Text="{Binding Game.Region}" FontSize="12" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}">
+                      <TextBlock Text="{Binding Game.AppVersion, StringFormat=App v{0}}" FontSize="12" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}">
+                      <TextBlock Text="{Binding GameSizeText}" FontSize="12" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}" Background="#203A2C" Visibility="{Binding Game.IsReadable, Converter={StaticResource Vis}}"
+                            ToolTip="Readable (fake PKG or decrypted dump): can be merged and rebuilt">
+                      <TextBlock Text="{Binding Game.SourceKind}" FontSize="12" Foreground="#9FF0C4" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}" Background="#3A2A20" Visibility="{Binding Game.IsRetailPkg, Converter={StaticResource Vis}}"
+                            ToolTip="Retail-encrypted PKG: details and updates can be read, but the game files can't be merged">
+                      <TextBlock Text="Retail (encrypted)" FontSize="12" Foreground="#FFB07A" />
+                    </Border>
+                    <Border Style="{StaticResource Chip}" Visibility="{Binding Game.SystemVersionText, Converter={StaticResource Vis}}">
+                      <TextBlock Text="{Binding Game.SystemVersionText, StringFormat=FW {0}}" FontSize="12" />
+                    </Border>
+                  </WrapPanel>
+                  <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding ProStatusText}" Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis">
+                    <Run Text="Content ID " /><Run Text="{Binding Game.ContentId, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Foreground="#C9D3FF" />
+                  </TextBlock>
+                </StackPanel>
+              </Grid>
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- 3 · Build -->
+        <Border Grid.Row="4" Style="{StaticResource Card}">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,12">
+              <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="0" MaxWidth="520" ToolTip="{Binding StatusText}">
+                <StackPanel Orientation="Horizontal">
+                  <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0" Fill="{Binding StatusKind, Converter={StaticResource StatusBrush}}" />
+                  <TextBlock Text="{Binding StatusText}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </Border>
+              <TextBlock Style="{StaticResource H2}" Text="3 · BUILD" />
+            </DockPanel>
+
+            <!-- mode -->
+            <Border Background="{StaticResource InputBg}" CornerRadius="10" Padding="4" BorderBrush="{StaticResource CardBorder}" BorderThickness="1"
+                    IsEnabled="{Binding IsIdle}">
+              <UniformGrid Columns="3">
+                <RadioButton Style="{StaticResource Segment}" GroupName="Mode" IsChecked="{Binding IsMergeMode}" Content="Merge update → PKG"
+                             ToolTip="Apply the update to the game and build one new PKG" />
+                <RadioButton Style="{StaticResource Segment}" GroupName="Mode" IsChecked="{Binding IsUpdateDumpMode}" Content="Update dump files"
+                             ToolTip="Apply the update to the game's dump files and keep them as a folder (no PKG)" />
+                <RadioButton Style="{StaticResource Segment}" GroupName="Mode" IsChecked="{Binding IsDumpToPkgMode}" Content="Dump → PKG"
+                             ToolTip="Turn a game dump folder into a PKG as it is (no update)" />
+              </UniformGrid>
+            </Border>
+
+            <!-- update input -->
+            <Grid Margin="0,10,0,0" Visibility="{Binding NeedsUpdateInput, Converter={StaticResource Vis}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Border Background="{StaticResource InputBg}" BorderBrush="{StaticResource InputBorder}" BorderThickness="1" CornerRadius="6" Padding="10,0" Height="34">
+                <DockPanel>
+                  <TextBlock Text="Update" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" />
+                  <TextBlock Text="{Binding UpdatePkgPath}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding UpdatePkgPath}" />
+                </DockPanel>
+              </Border>
+              <Button Grid.Column="1" Margin="8,0,0,0" Height="34" Content="PKG…" Command="{Binding BrowseUpdateCommand}" ToolTip="Choose an update PKG" />
+              <Button Grid.Column="2" Margin="8,0,0,0" Height="34" Content="Folder…" Command="{Binding BrowseUpdateFolderCommand}" ToolTip="Choose an update dump folder" />
+            </Grid>
+
+            <!-- the big button -->
+            <Grid Margin="0,12,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Button Style="{StaticResource ConvertButton}" Command="{Binding RunCommand}">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource BoltIcon}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="18" Height="20" Stretch="Uniform" Margin="0,0,10,0" />
+                  <TextBlock Text="{Binding RunButtonText}" />
+                </StackPanel>
+              </Button>
+              <Button Grid.Column="1" Margin="10,0,0,0" Height="56" Padding="20,0" Content="Cancel" Command="{Binding CancelCommand}"
+                      Visibility="{Binding IsBusy, Converter={StaticResource Vis}}" />
+              <Button Grid.Column="2" Margin="10,0,0,0" Height="56" Padding="18,0" Command="{Binding OpenOutputCommand}"
+                      Visibility="{Binding HasOutput, Converter={StaticResource Vis}}" ToolTip="Show the result in Explorer">
+                <StackPanel Orientation="Horizontal">
+                  <Path Data="{StaticResource FolderIcon}" Fill="{StaticResource TextPrimary}" Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0" />
+                  <TextBlock Text="Show output" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <ProgressBar Margin="0,12,0,0" Value="{Binding Progress, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}" Maximum="100" />
+            <DockPanel Margin="0,8,0,0">
+              <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" FontSize="12" Style="{StaticResource Muted}" />
+              <TextBlock Text="{Binding ProgressText}" FontSize="12" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock Text="{Binding CurrentDetail}" FontSize="11" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
+                       FontFamily="{StaticResource MonoFont}" Margin="0,4,0,0" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- ===== Right column ===== -->
       <Grid Grid.Column="2">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="18" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="18" />
+          <RowDefinition Height="16" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Updates card -->
         <Border Style="{StaticResource Card}">
           <StackPanel>
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="↻ Check again" Command="{Binding CheckUpdatesCommand}" Style="{StaticResource GhostButton}" />
-              <TextBlock Style="{StaticResource SectionTitle}" Text="1 · Latest update from PlayStation servers" />
-            </DockPanel>
-            <TextBlock Style="{StaticResource Muted}" Text="{Binding UpdateStatus}" TextWrapping="Wrap" />
-
-            <Grid Margin="0,14,0,0" Visibility="{Binding HasLatestUpdate, Converter={StaticResource Vis}}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <StackPanel>
-                <TextBlock Style="{StaticResource Label}" Text="VERSION" />
-                <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding LatestUpdate.Version}" />
-              </StackPanel>
-              <StackPanel Grid.Column="1">
-                <TextBlock Style="{StaticResource Label}" Text="SIZE" />
-                <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding LatestUpdate.Size, Converter={StaticResource Bytes}}" />
-              </StackPanel>
-              <StackPanel Grid.Column="2">
-                <TextBlock Style="{StaticResource Label}" Text="REQUIRED FW" />
-                <TextBlock FontSize="20" FontWeight="SemiBold" Text="{Binding LatestUpdate.SystemVersionText}" />
-              </StackPanel>
-              <Button Grid.Column="3" Style="{StaticResource PrimaryButton}" Content="⬇  Download update"
-                      Command="{Binding DownloadCommand}" VerticalAlignment="Center" />
-            </Grid>
-
-            <Border Background="#1AF5C542" BorderBrush="#66F5C542" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,14,0,0"
-                    HorizontalAlignment="Left" Visibility="{Binding LatestUpdate.AddsPs4ProSupport, Converter={StaticResource Vis}, FallbackValue=Collapsed}">
-              <TextBlock Foreground="#F5C542" FontSize="12" FontWeight="SemiBold" Text="★ This update includes PS4 Pro enhancements" />
-            </Border>
-          </StackPanel>
-        </Border>
-
-        <!-- Merge card -->
-        <Border Grid.Row="2" Style="{StaticResource Card}">
-          <StackPanel>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="2 · Merge update into game" />
+            <TextBlock Style="{StaticResource H2}" Text="OUTPUT" Margin="0,0,0,10" />
             <Grid>
               <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <Grid.RowDefinitions>
-                <RowDefinition /><RowDefinition Height="10" /><RowDefinition /><RowDefinition Height="12" /><RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
-              <TextBlock Style="{StaticResource Label}" Text="Update" VerticalAlignment="Center" />
-              <Border Grid.Column="1" Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
-                <TextBlock Text="{Binding UpdatePkgPath}" TextTrimming="CharacterEllipsis" ToolTip="{Binding UpdatePkgPath}" FontSize="12" />
-              </Border>
-              <StackPanel Grid.Column="2" Orientation="Horizontal">
-                <Button Content="PKG…" Command="{Binding BrowseUpdateCommand}" Margin="0,0,6,0" ToolTip="Select an update PKG" />
-                <Button Content="Folder…" Command="{Binding BrowseUpdateFolderCommand}" ToolTip="Select a decrypted update dump folder" />
-              </StackPanel>
-
-              <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Output folder" VerticalAlignment="Center" />
-              <Border Grid.Row="2" Grid.Column="1" Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
-                <TextBlock Text="{Binding OutputFolder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputFolder}" FontSize="12" />
-              </Border>
-              <Button Grid.Row="2" Grid.Column="2" Content="Change…" Command="{Binding BrowseOutputCommand}" HorizontalAlignment="Stretch" />
-
-              <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Create" VerticalAlignment="Top" Margin="0,2,16,0" />
-              <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2">
-                <WrapPanel>
-                  <RadioButton GroupName="OutputMode" Content="New merged PKG" IsChecked="{Binding OutputPkg}" Margin="0,0,24,4"
-                               ToolTip="Build a single fake PKG of the game with the update applied" />
-                  <RadioButton GroupName="OutputMode" Content="Updated dump files only (no PKG)" IsChecked="{Binding OutputDumpFolder}" Margin="0,0,0,4"
-                               ToolTip="Apply the update to the game's dump files and keep them as a folder — no PKG is built" />
-                </WrapPanel>
-                <CheckBox Content="Update the game dump itself (no copy — saves disk space)" IsChecked="{Binding UpdateInPlace}" Margin="22,4,0,0"
-                          Visibility="{Binding OutputDumpFolder, Converter={StaticResource Vis}}"
-                          ToolTip="Overwrite the files in the game dump folder instead of writing a new folder to the output folder. Only for game dump folders." />
-              </StackPanel>
+              <TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding IsIdle}" Height="36"
+                       ToolTip="Where PKGs, dump folders and downloaded updates are saved" />
+              <Button Grid.Column="1" Margin="8,0,0,0" Height="36" Command="{Binding BrowseOutputCommand}" ToolTip="Choose the output folder">
+                <Path Data="{StaticResource FolderIcon}" Fill="{StaticResource TextPrimary}" Width="15" Height="15" Stretch="Uniform" />
+              </Button>
             </Grid>
-
-            <DockPanel Margin="0,16,0,0">
-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Style="{StaticResource GhostButton}" Content="Open folder" Command="{Binding OpenOutputCommand}" Margin="0,0,8,0" />
-                <Button Style="{StaticResource PrimaryButton}" Content="{Binding MergeButtonText}" Command="{Binding MergeCommand}" />
-              </StackPanel>
-              <TextBlock Text="{Binding MergeHint}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Margin="0,0,12,0">
-                <TextBlock.Style>
-                  <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasMergeProblem}" Value="True">
-                        <Setter Property="Foreground" Value="{StaticResource Warning}" />
-                      </DataTrigger>
-                      <DataTrigger Binding="{Binding CanMergeCleanly}" Value="True">
-                        <Setter Property="Foreground" Value="{StaticResource Success}" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBlock.Style>
-              </TextBlock>
-            </DockPanel>
+            <Button Margin="0,10,0,0" HorizontalContentAlignment="Stretch" Command="{Binding ToggleAdvancedCommand}" Padding="12,9">
+              <DockPanel Width="270">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ShowAdvanced, Converter={StaticResource Chevron}}" />
+                <Path Data="{StaticResource GearIcon}" Fill="{StaticResource TextPrimary}" Width="14" Height="14" Stretch="Uniform" Margin="0,0,8,0" />
+                <TextBlock Text="Advanced options" />
+              </DockPanel>
+            </Button>
+            <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowAdvanced, Converter={StaticResource Vis}}" IsEnabled="{Binding IsIdle}">
+              <TextBlock Style="{StaticResource FieldLabel}" Text="Content ID (for built PKGs)" />
+              <TextBox Text="{Binding ContentId, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource MonoFont}" FontSize="12" Height="34"
+                       ToolTip="Filled in from the game. Change it to build the PKG under a different Content ID (36 characters, e.g. UP9000-CUSA00552_00-ABCDEFGHIJKLMNOP)." />
+              <CheckBox Margin="0,12,0,0" IsChecked="{Binding AutoCheckUpdates}">
+                <TextBlock Text="Check for updates automatically when a game is loaded" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox Margin="0,10,0,0" IsChecked="{Binding CheckProSupport}">
+                <TextBlock Text="Check updates for PS4 Pro enhancements (reads a few KB)" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox Margin="0,10,0,0" IsChecked="{Binding UpdateInPlace}">
+                <TextBlock Text="Update dump files in place (no copy — saves disk space)" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox Margin="0,10,0,0" IsChecked="{Binding SaveIconWithOutput}">
+                <TextBlock Text="Save the game icon next to the output (.png)" TextWrapping="Wrap" />
+              </CheckBox>
+            </StackPanel>
           </StackPanel>
         </Border>
 
-        <!-- Log card -->
-        <Border Grid.Row="4" Style="{StaticResource Card}" Padding="20,16">
+        <Border Grid.Row="2" Style="{StaticResource Card}" Padding="18,18,8,18">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="Activity" Margin="0,0,0,8" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource H2}" Text="ACTIVITY" Margin="0,0,0,8" />
             <ListBox x:Name="LogList" ItemsSource="{Binding LogLines}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" />
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource LogText}" FontFamily="{StaticResource MonoFont}" />
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
           </DockPanel>
         </Border>
       </Grid>
-    </Grid>
-
-    <!-- ===== Status bar ===== -->
-    <Grid Grid.Row="2" Margin="0,16,0,0">
-      <Grid.ColumnDefinitions>
-        <ColumnDefinition Width="*" />
-        <ColumnDefinition Width="Auto" />
-      </Grid.ColumnDefinitions>
-      <StackPanel>
-        <TextBlock Text="{Binding StatusText}" FontSize="12" Style="{StaticResource Muted}" Margin="0,0,0,6" TextTrimming="CharacterEllipsis" />
-        <ProgressBar Value="{Binding Progress, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}" Maximum="100" />
-      </StackPanel>
-      <Button Grid.Column="1" Content="Cancel" Command="{Binding CancelCommand}" Margin="16,0,0,0" VerticalAlignment="Bottom"
-              Visibility="{Binding IsBusy, Converter={StaticResource Vis}}" />
     </Grid>
   </Grid>
 </Window>

@@ -264,6 +264,26 @@ public class MergeTests : IDisposable
     }
 
     [Fact]
+    public async Task ContentIdOverride_IsUsedForPackageAndParamSfo()
+    {
+        const string newId = "EP0000-TEST00001_00-MYCUSTOMID000000";
+        var dump = TestPkgFactory.BuildFolder(_dir, "gd", "01.00", 0, new() { ["eboot.bin"] = Bytes("e") });
+        var sfoBefore = File.ReadAllBytes(Path.Combine(dump, "sce_sys", "param.sfo"));
+        var pkg = await new PkgMerger().BuildPkgFromDumpAsync(dump, Path.Combine(_dir, "out1"), contentIdOverride: newId);
+        var info = PkgInspector.Inspect(pkg);
+        Assert.Equal(newId, info.ContentId);
+        Assert.Equal("Europe", info.Region);
+        Assert.StartsWith(newId, Path.GetFileName(pkg));
+        Assert.Equal(sfoBefore, File.ReadAllBytes(Path.Combine(dump, "sce_sys", "param.sfo"))); // dump untouched
+
+        var patch = TestPkgFactory.BuildFolder(_dir, "gp", "01.02", 0, new() { ["eboot.bin"] = Bytes("p") });
+        var merged = await new PkgMerger().MergeAsync(dump, patch, Path.Combine(_dir, "out2"), contentIdOverride: newId);
+        Assert.Equal(newId, PkgInspector.Inspect(merged).ContentId);
+
+        await Assert.ThrowsAsync<MergeException>(() => new PkgMerger().BuildPkgFromDumpAsync(dump, _dir, contentIdOverride: "bad"));
+    }
+
+    [Fact]
     public async Task BuildPkgFromDump_RejectsUpdateDumps()
     {
         var patch = TestPkgFactory.BuildFolder(_dir, "gp", "01.02", 0, new() { ["eboot.bin"] = Bytes("p") });

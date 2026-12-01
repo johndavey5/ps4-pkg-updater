@@ -45,7 +45,8 @@ public static class PkgInspector
             Version = Str(sfo, "VERSION"),
             SystemVersion = (uint)Int(sfo, "SYSTEM_VER"),
             Attributes = (SfoAttributes)(uint)Int(sfo, "ATTRIBUTE"),
-            Icon = ReadIcon(fs, pkg),
+            Icon = ReadEntry(fs, pkg, EntryId.ICON0_PNG),
+            Background = ReadEntry(fs, pkg, EntryId.PIC1_PNG),
             IsFakePkg = CanDecrypt(path),
         };
     }
@@ -62,6 +63,7 @@ public static class PkgInspector
         using (var f = File.OpenRead(sfoPath)) sfo = ParamSfo.FromStream(f);
         var contentId = Str(sfo, "CONTENT_ID");
         var icon = Path.Combine(dir, "sce_sys", "icon0.png");
+        var pic1 = Path.Combine(dir, "sce_sys", "pic1.png");
         return new PkgInfo
         {
             FilePath = dir,
@@ -75,6 +77,7 @@ public static class PkgInspector
             SystemVersion = (uint)Int(sfo, "SYSTEM_VER"),
             Attributes = (SfoAttributes)(uint)Int(sfo, "ATTRIBUTE"),
             Icon = File.Exists(icon) ? File.ReadAllBytes(icon) : null,
+            Background = File.Exists(pic1) && new FileInfo(pic1).Length < 32 << 20 ? File.ReadAllBytes(pic1) : null,
             IsFolder = true,
         };
     }
@@ -144,6 +147,10 @@ public static class PkgInspector
         return pkg.GetEkpfs();
     }
 
+    /// <summary>True for a well-formed PS4 Content ID, e.g. UP9000-CUSA00552_00-THELASTOFUSREMAS.</summary>
+    public static bool IsValidContentId(string? id) =>
+        id != null && System.Text.RegularExpressions.Regex.IsMatch(id, "^[A-Z]{2}[0-9A-Z]{4}-[A-Z]{4}[0-9]{5}_[0-9]{2}-[0-9A-Z]{16}$");
+
     public static string TitleIdFrom(string contentId, string fallback = "")
     {
         // Content ID format: UP9000-CUSA00900_00-XXXXXXXXXXXXXXXX
@@ -168,9 +175,9 @@ public static class PkgInspector
             throw new PkgFormatException("This is not a PS4 PKG file (bad magic).");
     }
 
-    private static byte[]? ReadIcon(Stream s, Pkg pkg)
+    private static byte[]? ReadEntry(Stream s, Pkg pkg, EntryId id)
     {
-        var meta = pkg.Metas.Metas.FirstOrDefault(m => m.id == EntryId.ICON0_PNG);
+        var meta = pkg.Metas.Metas.FirstOrDefault(m => m.id == id);
         if (meta == null || meta.Encrypted || meta.DataSize == 0 || meta.DataSize > 16 * 1024 * 1024) return null;
         var buf = new byte[meta.DataSize];
         s.Position = meta.DataOffset;

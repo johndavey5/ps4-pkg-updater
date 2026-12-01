@@ -289,7 +289,8 @@ public sealed partial class PsnUpdateClient : IDisposable
                 lastReport = DateTime.UtcNow;
                 var speed = got / Math.Max(0.001, (DateTime.UtcNow - started).TotalSeconds);
                 progress?.Report(new OperationProgress("Downloading", (double)(completedBefore + got) / total,
-                    $"Part {index}/{count} · {Format.Bytes(completedBefore + got)} of {Format.Bytes(total)} · {Format.Bytes((long)speed)}/s"));
+                    $"Part {index}/{count} · {Format.Bytes(completedBefore + got)} of {Format.Bytes(total)} · {Format.Bytes((long)speed)}/s",
+                    completedBefore + got, total, speed));
             }
         }
         if (got != piece.FileSize) throw new IOException($"Part {index} ended early ({got} of {piece.FileSize} bytes).");

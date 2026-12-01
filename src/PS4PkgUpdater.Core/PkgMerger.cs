@@ -30,6 +30,18 @@ public sealed class PkgMerger
     public string? TempRoot { get; init; }
     public bool KeepWorkDirectory { get; init; }
 
+    private static void SetContentId(ParamSfo sfo, string contentId)
+    {
+        sfo["CONTENT_ID"] = new Utf8Value("CONTENT_ID", contentId, 48);
+        sfo["TITLE_ID"] = new Utf8Value("TITLE_ID", contentId.Substring(7, 9), 12);
+    }
+
+    private static void CheckContentIdOverride(string? id)
+    {
+        if (!string.IsNullOrWhiteSpace(id) && !PkgInspector.IsValidContentId(id.Trim()))
+            throw new MergeException($"The Content ID '{id}' is not valid. It must look like UP9000-CUSA00552_00-ABCDEFGHIJKLMNOP (36 characters).");
+    }
+
     /// <summary>Checks that the two packages can be merged. Returns null when OK, otherwise a reason.</summary>
     public static string? Validate(PkgInfo game, PkgInfo update)
     {
@@ -50,8 +62,9 @@ public sealed class PkgMerger
     }
 
     public async Task<string> MergeAsync(string gamePkgPath, string updatePkgPath, string outputDirectory,
-        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default, string? contentIdOverride = null)
     {
+        CheckContentIdOverride(contentIdOverride);
         var game = PkgInspector.Inspect(gamePkgPath);
         var update = PkgInspector.Inspect(updatePkgPath);
         if (Validate(game, update) is { } problem) throw new MergeException(problem);
@@ -74,15 +87,24 @@ public sealed class PkgMerger
                 // The patch's keystone was made for the patch; let the builder regenerate one for the new package.
                 File.Delete(Path.Combine(work, "sce_sys", "keystone"));
                 var creationDate = FixParamSfo(Path.Combine(work, "sce_sys", "param.sfo"));
+                if (!string.IsNullOrWhiteSpace(contentIdOverride))
+                {
+                    var sfoPath = Path.Combine(work, "sce_sys", "param.sfo");
+                    ParamSfo sfo;
+                    using (var f = File.OpenRead(sfoPath)) sfo = ParamSfo.FromStream(f);
+                    SetContentId(sfo, contentIdOverride.Trim());
+                    using (var f = File.Create(sfoPath)) sfo.Write(f);
+                }
 
                 var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
-                project.volume.Package.ContentId = game.ContentId;
+                var contentId = string.IsNullOrWhiteSpace(contentIdOverride) ? game.ContentId : contentIdOverride.Trim();
+                project.volume.Package.ContentId = contentId;
                 project.volume.Package.Passcode = PkgInspector.ZeroPasscode;
                 project.volume.Package.CreationDate = creationDate ?? "";
                 project.volume.TimeStamp = patchInfo.Timestamp > baseInfo.Timestamp ? patchInfo.Timestamp : baseInfo.Timestamp;
                 AddDirectoryToProject(project, work);
 
-                var outName = $"{game.ContentId}-A{update.AppVersion.Replace(".", "")}-V{update.Version.Replace(".", "")}-merged.pkg";
+                var outName = $"{contentId}-A{update.AppVersion.Replace(".", "")}-V{update.Version.Replace(".", "")}-merged.pkg";
                 var outPath = Path.Combine(outputDirectory, outName);
                 var tmpOut = outPath + ".tmp";
                 progress?.Report(new("Building merged PKG", 0.65, outName));
@@ -116,8 +138,9 @@ public sealed class PkgMerger
     /// Only game (application) dumps are supported — LibOrbisPkg cannot build update (patch) PKGs.
     /// </summary>
     public async Task<string> BuildPkgFromDumpAsync(string dumpPath, string outputDirectory,
-        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default, string? contentIdOverride = null)
     {
+        CheckContentIdOverride(contentIdOverride);
         var dump = PkgInspector.Inspect(dumpPath);
         if (!dump.IsFolder) throw new MergeException("Select a dump folder (one that contains sce_sys\\param.sfo).");
         if (dump.IsPatch)
@@ -125,13 +148,15 @@ public sealed class PkgMerger
                                      "to use an update, merge it into the game with \"Merge & build PKG\".");
         if (!dump.IsApplication)
             throw new MergeException($"Only game dumps can be turned into a PKG (param.sfo CATEGORY is '{dump.Category}', expected 'gd').");
-        if (dump.ContentId.Length != 36)
-            throw new MergeException($"The dump's param.sfo has an invalid CONTENT_ID ('{dump.ContentId}').");
+        if (!PkgInspector.IsValidContentId(dump.ContentId) && string.IsNullOrWhiteSpace(contentIdOverride))
+            throw new MergeException($"The dump's param.sfo has an invalid CONTENT_ID ('{dump.ContentId}'). Set a Content ID in Advanced options.");
 
+        var contentId = string.IsNullOrWhiteSpace(contentIdOverride) ? dump.ContentId : contentIdOverride.Trim();
         Directory.CreateDirectory(outputDirectory);
-        var outName = $"{dump.ContentId}-A{dump.AppVersion.Replace(".", "")}-V{dump.Version.Replace(".", "")}.pkg";
+        var outName = $"{contentId}-A{dump.AppVersion.Replace(".", "")}-V{dump.Version.Replace(".", "")}.pkg";
         var outPath = Path.Combine(outputDirectory, outName);
         var tmpOut = outPath + ".tmp";
+        string? sfoCopy = null;
         try
         {
             await Task.Run(() =>
@@ -141,11 +166,19 @@ public sealed class PkgMerger
                 using (var f = File.OpenRead(Path.Combine(dump.FilePath, "sce_sys", "param.sfo"))) sfo = ParamSfo.FromStream(f);
 
                 var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
-                project.volume.Package.ContentId = dump.ContentId;
+                project.volume.Package.ContentId = contentId;
                 project.volume.Package.Passcode = PkgInspector.ZeroPasscode;
                 project.volume.Package.CreationDate = ReadCreationDate(sfo) ?? "";
                 project.volume.TimeStamp = DateTime.UtcNow;
                 AddDirectoryToProject(project, dump.FilePath, IsUpdateOnlySysFile);
+                if (contentId != dump.ContentId)
+                {
+                    // Don't touch the dump: build from a copy of param.sfo with the new CONTENT_ID.
+                    sfoCopy = Path.Combine(Path.GetTempPath(), $"ps4pkg-{Guid.NewGuid():N}-param.sfo");
+                    SetContentId(sfo, contentId);
+                    using (var f = File.Create(sfoCopy)) sfo.Write(f);
+                    project.files.Items.First(x => x.TargetPath == "sce_sys/param.sfo").OrigPath = sfoCopy;
+                }
                 ct.ThrowIfCancellationRequested();
 
                 progress?.Report(new("Building PKG", 0.1, outName));
@@ -164,6 +197,7 @@ public sealed class PkgMerger
         finally
         {
             try { if (File.Exists(tmpOut)) File.Delete(tmpOut); } catch { /* best effort */ }
+            try { if (sfoCopy != null) File.Delete(sfoCopy); } catch { /* best effort */ }
         }
     }
 

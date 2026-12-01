@@ -41,3 +41,10 @@ public sealed class RelayCommand(Func<Task> execute, Func<bool>? canExecute = nu
         }
     }
 }
+
+public sealed class RelayCommandOf<T>(Action<T?> execute) : ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+    public bool CanExecute(object? parameter) => true;
+    public void Execute(object? parameter) => execute(parameter is T t ? t : default);
+}
