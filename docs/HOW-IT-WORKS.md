@@ -9,6 +9,7 @@ This page explains what happens inside the app at each step: what a PS4 PKG cont
 - [5. Downloading an update](#5-downloading-an-update)
 - [6. Merging an update into a game](#6-merging-an-update-into-a-game)
 - [6b. Updating dump files only (no PKG)](#6b-updating-dump-files-only-no-pkg)
+- [6c. Building a PKG from a dump folder (no update)](#6c-building-a-pkg-from-a-dump-folder-no-update)
 - [7. Which inputs can be merged](#7-which-inputs-can-be-merged)
 - [8. Code map](#8-code-map)
 - [9. How the screenshots are made](#9-how-the-screenshots-are-made)
@@ -169,6 +170,20 @@ If you cancel while a new folder is being written, the partial folder is deleted
 
 ![Dump files option](screenshots/10-update-dump-files-option.png)
 ![Dump files updated](screenshots/11-dump-files-updated.png)
+
+## 6c. Building a PKG from a dump folder (no update)
+
+When the loaded game is a **game dump folder**, the game card shows **📦 Build PKG from this dump (no update)**. `PkgMerger.BuildPkgFromDumpAsync` does this:
+
+1. Checks that the folder is a **game** dump (`CATEGORY=gd`) with a valid 36-character `CONTENT_ID`. Update dumps are refused, because LibOrbisPkg can't build update (patch) packages. To use an update, merge it into the game instead.
+2. Builds a GP4 project that points at the dump folder **where it is**. Nothing is copied, so the only extra disk space needed is for the PKG itself.
+3. Leaves out `sce_sys/keystone` and the PlayGo/licence files. The dump's keystone was made for the retail package; the builder creates a new one for the fake-PKG passcode, along with new PlayGo data, digests and licence entries.
+4. Builds a **fake PKG** with LibOrbisPkg's `PkgBuilder`: `<CONTENT-ID>-A<APP_VER>-V<VERSION>.pkg` in the output folder. It's written as `.tmp` first and renamed only when it's complete.
+
+The dump folder isn't changed.
+
+![Build PKG from dump](screenshots/12-build-pkg-from-dump.png)
+![PKG built from dump](screenshots/13-pkg-built-from-dump.png)
 
 ## 7. Which inputs can be merged
 

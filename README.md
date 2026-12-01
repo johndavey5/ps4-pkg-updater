@@ -7,6 +7,7 @@ A Windows desktop app with a modern dark GUI for PS4 games and updates.
 * 🌐 **Latest update from PlayStation servers.** It checks Sony's update service and shows the newest update's version, size and required firmware, and whether it adds PS4 Pro enhancements.
 * ⬇ **Download updates.** Multi-part updates are joined into one file and each part's hash is checked. An interrupted download picks up where it stopped.
 * ⚙ **Merge an update into a game.** The update's files are applied on top of the game and a new single PKG is built at the update's version, with PS4 Pro support if the update added it.
+* 📦 **Dump folder → PKG.** Builds a PKG straight from a game dump folder, with no update needed.
 * 📁 **Update dump files only.** Applies the update to a game's dump files and keeps the result as a folder, with no PKG built. It can write a new folder or update the dump in place.
 
 ![PS4 PKG Updater: game loaded, PS4 Pro ready, update available](docs/screenshots/02-game-loaded-update-check.png)
@@ -30,6 +31,8 @@ Get **`PS4PkgUpdater.exe`** from the [Releases page](https://github.com/johndave
 | **9. Dump folders.** A decrypted dump of a disc game and its update can be merged the same way. | ![Dump folders](docs/screenshots/09-dump-folders.png) |
 | **10. Update the dump files only (no PKG).** Under **Create**, pick **Updated dump files only (no PKG)**. The button changes to **⚙ Update dump files**. By default a new folder `<TITLEID>-app-A<appver>-updated` is written to the output folder and your original dump isn't touched. Tick **Update the game dump itself** to overwrite the game dump folder directly; this saves disk space, and the app asks you to confirm first. | ![Dump files option](docs/screenshots/10-update-dump-files-option.png) |
 | **11. Dump updated.** The folder now holds the game at the update's version, with the update's files applied and the PS4 Pro flag in its `param.sfo`. | ![Dump files updated](docs/screenshots/11-dump-files-updated.png) |
+| **12. Build a PKG from a dump (no update).** When a game dump folder is loaded, **📦 Build PKG from this dump (no update)** appears at the bottom of the game card. It turns the dump into a fake PKG as it is, with no update merged. | ![Build PKG from dump](docs/screenshots/12-build-pkg-from-dump.png) |
+| **13. PKG built.** The PKG is saved in the output folder as `<CONTENT-ID>-A<appver>-V<ver>.pkg`. Your dump folder isn't changed. | ![PKG built from dump](docs/screenshots/13-pkg-built-from-dump.png) |
 
 > The screenshots come from the real app running on a GitHub Windows machine. The update data, PS4 Pro check and download are **live from Sony's servers** (CUSA00552, update v01.11). The game being merged is a generated **Demo Game** with dummy content. See [how the screenshots are made](docs/HOW-IT-WORKS.md#9-how-the-screenshots-are-made).
 
