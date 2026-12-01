@@ -78,7 +78,17 @@ Many games got PS4 Pro support in a **patch**, not in the original release. So t
 
    If that `param.sfo` has the NEO bit, you see **"★ This update includes PS4 Pro enhancements"**.
 
-If either check is positive, the gold **★ PS4 PRO READY** badge appears on the game.
+The badge on the game icon shows the result:
+
+| Result | Badge |
+|---|---|
+| The game's `param.sfo`, its latest update, or the selected update PKG/dump has the NEO bit | gold **★ PS4 PRO READY** |
+| Updates were checked and there is no update, or the update's `param.sfo` was read and has no NEO bit | grey **STANDARD PS4**, "Update has no PS4 Pro enhancements" |
+| The game has no NEO bit, and updates weren't checked or the check failed | no badge; a line explains that an update could still add PS4 Pro support |
+
+The app never shows STANDARD PS4 based on a guess. It only appears when the game and its latest update have both been checked.
+
+![Standard PS4](screenshots/15-standard-ps4-no-pro.png)
 
 ## 4. Finding the latest update on PlayStation servers
 

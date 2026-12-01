@@ -3,7 +3,7 @@
 A Windows desktop app with a modern dark GUI for PS4 games and updates.
 
 * 📦 **Load a game** from a PKG or a decrypted dump folder (for example a disc game dumped on your own PS4). It shows the game's icon, title, IDs, version, required firmware and size.
-* ★ **PS4 Pro detection.** A gold **PS4 PRO READY** badge appears if the game, or its latest update, supports PS4 Pro enhanced mode.
+* ★ **PS4 Pro detection.** A gold **PS4 PRO READY** badge appears if the game, or its latest update, supports PS4 Pro enhanced mode. Games without Pro enhancements get a grey **STANDARD PS4** badge.
 * 🌐 **Latest update from PlayStation servers.** It checks Sony's update service and shows the newest update's version, size and required firmware, and whether it adds PS4 Pro enhancements.
 * ⬇ **Download updates.** Multi-part updates are joined into one file and each part's hash is checked. An interrupted download picks up where it stopped.
 * ⚙ **Merge an update into a game.** The update's files are applied on top of the game and a new single PKG is built at the update's version, with PS4 Pro support if the update added it.
@@ -43,6 +43,7 @@ The window has the same layout as [PS3 Disc to PKG](https://github.com/johndavey
 | **12. Dump → PKG (no update).** Load a game dump folder and select **Dump → PKG**. The button becomes **Build PKG from dump**. | ![Dump to PKG](docs/screenshots/12-build-pkg-from-dump.png) |
 | **13. PKG built.** The PKG is saved as `<CONTENT-ID>-A<appver>-V<ver>.pkg`. Your dump folder isn't changed. | ![PKG built from dump](docs/screenshots/13-pkg-built-from-dump.png) |
 | **14. Advanced options.** **Content ID** is filled in from the game; change it to build the PKG under another Content ID. Below it are tick boxes to check for updates automatically, check updates for PS4 Pro enhancements, update dump files in place, verify the output after building, and save the game icon next to the output. | ![Advanced options](docs/screenshots/14-advanced-options.png) |
+| **15. Games without PS4 Pro enhancements.** When neither the game nor its latest update has the PS4 Pro flag, a grey **STANDARD PS4** badge is shown instead of PS4 PRO READY, along with **Update has no PS4 Pro enhancements** and a short explanation. (Live data shown: Bloodborne, CUSA00900, update v01.09.) If updates haven't been checked yet, no badge is shown, because an update could still add Pro support. | ![Standard PS4](docs/screenshots/15-standard-ps4-no-pro.png) |
 
 > The screenshots come from the real app running on a GitHub Windows machine. The update data, PS4 Pro check and download are **live from Sony's servers** (CUSA00552, update v01.11). The game being merged is a generated **Demo Game** with dummy content. See [how the screenshots are made](docs/HOW-IT-WORKS.md#9-how-the-screenshots-are-made).
 
