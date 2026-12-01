@@ -1,0 +1,74 @@
+CUSA00552: 'The Last of Us™ Remastered' latest v01.11 352.13 MB pro=True
+Using title ID CUSA00552 for the demo (latest update v01.11).
+Demo content generated.
+Saved 01-start.png (2056x1462, window 1044x770)
+Saved 02-game-loaded-update-check.png (2056x1462, window 1044x770)
+Saved 03-downloading-official-update.png (2056x1462, window 1044x770)
+Saved 04-official-update-is-retail-encrypted.png (2056x1462, window 1044x770)
+Saved 05-ready-to-merge.png (2056x1462, window 1044x770)
+Saved 06-merging.png (2056x1462, window 1044x770)
+Saved 07-merge-complete.png (2056x1462, window 1044x770)
+Merged: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\output\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-V0100-merged.pkg 391.44 MB
+Saved 08-merged-pkg-loaded.png (2056x1462, window 1044x770)
+Saved 09-dump-folders.png (2056x1462, window 1044x770)
+Saved 10-update-dump-files-option.png (2056x1462, window 1044x770)
+Saved 11-dump-files-updated.png (2056x1462, window 1044x770)
+Updated dump: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\CUSA00552-app v01.11 pro=True cat=gd
+Saved 12-build-pkg-from-dump.png (2056x1462, window 1044x770)
+Saved 13-pkg-built-from-dump.png (2056x1462, window 1044x770)
+Built from dump: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\output\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-V0100.pkg 391.44 MB v01.11 fake=True cat=gd
+Saved 14-advanced-options.png (2056x1462, window 1044x770)
+Standard game: pro=False standard=True latest=01.09 updatePro=False
+Saved 15-standard-ps4-no-pro.png (2056x1462, window 1044x770)
+ShadPs4Plus-PkgExtractor: D:\a\ps4-pkg-updater\ps4-pkg-updater\extractor\pkg-extractor-windows\pkg_extractor_cli.exe (0.9.2)
+  pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" --print-type → exit 0
+  pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps" --no-pause → exit 0
+  UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg → type 'game'
+  pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" --print-type → exit 0
+  pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps" --no-pause → exit 0
+  UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg → type 'update'
+  game dump: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps\CUSA00552
+  update dump: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps\CUSA00552-patch
+    CUSA00552\eboot.bin  (16777216 bytes)
+    CUSA00552\data\level1.pak  (167772160 bytes)
+    CUSA00552\data\level2.pak  (167772160 bytes)
+    CUSA00552\sce_module\libc.prx  (2097152 bytes)
+    CUSA00552\sce_sys\digests  (480 bytes)
+    CUSA00552\sce_sys\entry_keys  (2048 bytes)
+    CUSA00552\sce_sys\entry_names  (84 bytes)
+    CUSA00552\sce_sys\general_digests  (384 bytes)
+    CUSA00552\sce_sys\icon0.png  (42086 bytes)
+    CUSA00552\sce_sys\image_key  (256 bytes)
+    CUSA00552\sce_sys\keystone  (96 bytes)
+    CUSA00552\sce_sys\license.dat  (1024 bytes)
+    CUSA00552\sce_sys\license.info  (512 bytes)
+    CUSA00552\sce_sys\metas  (480 bytes)
+    CUSA00552\sce_sys\param.sfo  (1140 bytes)
+    CUSA00552\sce_sys\pic1.png  (420795 bytes)
+    CUSA00552\sce_sys\playgo-chunk.dat  (416 bytes)
+    CUSA00552\sce_sys\playgo-chunk.sha  (21748 bytes)
+    CUSA00552\sce_sys\playgo-manifest.xml  (368 bytes)
+    CUSA00552\sce_sys\psreserved.dat  (8192 bytes)
+    CUSA00552-patch\eboot.bin  (17825792 bytes)
+    CUSA00552-patch\data\level1.pak  (125829120 bytes)
+    CUSA00552-patch\sce_sys\digests  (480 bytes)
+    CUSA00552-patch\sce_sys\entry_keys  (2048 bytes)
+    CUSA00552-patch\sce_sys\entry_names  (84 bytes)
+    CUSA00552-patch\sce_sys\general_digests  (384 bytes)
+    CUSA00552-patch\sce_sys\icon0.png  (76278 bytes)
+    CUSA00552-patch\sce_sys\image_key  (256 bytes)
+    CUSA00552-patch\sce_sys\keystone  (96 bytes)
+    CUSA00552-patch\sce_sys\license.dat  (1024 bytes)
+    CUSA00552-patch\sce_sys\license.info  (512 bytes)
+    CUSA00552-patch\sce_sys\metas  (480 bytes)
+    CUSA00552-patch\sce_sys\param.sfo  (1140 bytes)
+    CUSA00552-patch\sce_sys\pic1.png  (434088 bytes)
+    CUSA00552-patch\sce_sys\playgo-chunk.dat  (416 bytes)
+    CUSA00552-patch\sce_sys\playgo-chunk.sha  (14672 bytes)
+    CUSA00552-patch\sce_sys\playgo-manifest.xml  (368 bytes)
+    CUSA00552-patch\sce_sys\psreserved.dat  (8192 bytes)
+    CUSA00552-patch\data\pro\textures_4k.pak  (94371840 bytes)
+Saved 16-extractor-dumps-loaded.png (2056x1462, window 1044x770)
+Saved 17-merging-extracted-dumps.png (2056x1462, window 1044x770)
+Saved 18-merged-from-extracted-dumps.png (2056x1462, window 1044x770)
+Merged from extracted dumps: C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\output\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-V0100-merged.pkg 391.81 MB v01.11 pro=True verified=True

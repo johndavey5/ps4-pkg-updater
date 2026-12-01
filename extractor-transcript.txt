@@ -1,0 +1,101 @@
+> pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" --print-type
+game
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps" --no-pause
+"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" is a valid PKG (game)
+Extracting pkg to "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\PS4 Dumps\\CUSA00552" (/)
+Extracting subpackage eboot.bin: 0%
+Extracting subpackage eboot.bin: 10%
+Extracting subpackage eboot.bin: 20%
+Extracting subpackage eboot.bin: 30%
+Extracting subpackage eboot.bin: 40%
+Extracting subpackage eboot.bin: 50%
+Extracting subpackage eboot.bin: 60%
+Extracting subpackage eboot.bin: 70%
+Extracting subpackage eboot.bin: 80%
+Extracting subpackage eboot.bin: 90%
+Extracting subpackage eboot.bin: 100%
+Extracting subpackage level1.pak: 0%
+Extracting subpackage level1.pak: 10%
+Extracting subpackage level1.pak: 20%
+Extracting subpackage level1.pak: 30%
+Extracting subpackage level1.pak: 40%
+Extracting subpackage level1.pak: 50%
+Extracting subpackage level1.pak: 60%
+Extracting subpackage level1.pak: 70%
+Extracting subpackage level1.pak: 80%
+Extracting subpackage level1.pak: 90%
+Extracting subpackage level1.pak: 100%
+Extracting subpackage level2.pak: 0%
+Extracting subpackage level2.pak: 10%
+Extracting subpackage level2.pak: 20%
+Extracting subpackage level2.pak: 30%
+Extracting subpackage level2.pak: 40%
+Extracting subpackage level2.pak: 50%
+Extracting subpackage level2.pak: 60%
+Extracting subpackage level2.pak: 70%
+Extracting subpackage level2.pak: 80%
+Extracting subpackage level2.pak: 90%
+Extracting subpackage level2.pak: 100%
+Extracting subpackage libc.prx: 0%
+Extracting subpackage libc.prx: 10%
+Extracting subpackage libc.prx: 20%
+Extracting subpackage libc.prx: 30%
+Extracting subpackage libc.prx: 40%
+Extracting subpackage libc.prx: 50%
+Extracting subpackage libc.prx: 60%
+Extracting subpackage libc.prx: 70%
+Extracting subpackage libc.prx: 80%
+Extracting subpackage libc.prx: 90%
+Extracting subpackage libc.prx: 100%
+Extracting subpackage keystone: 0%
+Extracting subpackage keystone: 100%
+THE END "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg"
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" --print-type
+update
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" "C:\Users\runneradmin\AppData\Local\Temp\ps4pkg-shots-4c774ca4\PS4 Dumps" --no-pause
+"C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" is a valid PKG (update)
+Extracting pkg to "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\PS4 Dumps\\CUSA00552-patch" (/)
+Extracting subpackage eboot.bin: 0%
+Extracting subpackage eboot.bin: 10%
+Extracting subpackage eboot.bin: 20%
+Extracting subpackage eboot.bin: 30%
+Extracting subpackage eboot.bin: 40%
+Extracting subpackage eboot.bin: 50%
+Extracting subpackage eboot.bin: 60%
+Extracting subpackage eboot.bin: 70%
+Extracting subpackage eboot.bin: 80%
+Extracting subpackage eboot.bin: 90%
+Extracting subpackage eboot.bin: 100%
+Extracting subpackage level1.pak: 0%
+Extracting subpackage level1.pak: 10%
+Extracting subpackage level1.pak: 20%
+Extracting subpackage level1.pak: 30%
+Extracting subpackage level1.pak: 40%
+Extracting subpackage level1.pak: 50%
+Extracting subpackage level1.pak: 60%
+Extracting subpackage level1.pak: 70%
+Extracting subpackage level1.pak: 80%
+Extracting subpackage level1.pak: 90%
+Extracting subpackage level1.pak: 100%
+Extracting subpackage textures_4k.pak: 0%
+Extracting subpackage textures_4k.pak: 10%
+Extracting subpackage textures_4k.pak: 20%
+Extracting subpackage textures_4k.pak: 30%
+Extracting subpackage textures_4k.pak: 40%
+Extracting subpackage textures_4k.pak: 50%
+Extracting subpackage textures_4k.pak: 60%
+Extracting subpackage textures_4k.pak: 70%
+Extracting subpackage textures_4k.pak: 80%
+Extracting subpackage textures_4k.pak: 90%
+Extracting subpackage textures_4k.pak: 100%
+Extracting subpackage keystone: 0%
+Extracting subpackage keystone: 100%
+THE END "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\ps4pkg-shots-4c774ca4\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg"
+(exit code 0)
+
