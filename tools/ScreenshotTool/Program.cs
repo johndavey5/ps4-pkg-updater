@@ -129,18 +129,15 @@ public static class Program
         if (vm.LatestUpdate != null)
         {
             var dl = vm.DownloadAsync();
-            await WaitUntil(() => vm.Progress > 0.3 || !vm.IsBusy, TimeSpan.FromSeconds(40));
-            await Task.Delay(1500);
+            await WaitUntil(() => vm.Progress is > 10 and < 85 || !vm.IsBusy, TimeSpan.FromSeconds(60));
             await Shot("03-downloading-official-update");
-            vm.Cancel();
-            await dl;
+            await dl; // let it finish: the complete official update is used for the next screenshot
 
-            // The partially downloaded official update already contains its header: load it to show the
-            // retail-encryption check.
+            // Load the downloaded official update to show the retail-encryption check.
             var partial = Path.Combine(vm.OutputFolder, "Updates", vm.LatestUpdate.SuggestedFileName);
             if (File.Exists(partial))
             {
-                await vm.LoadUpdatePkgAsync(partial);
+                if (vm.UpdatePkg == null) await vm.LoadUpdatePkgAsync(partial);
                 await Settle();
                 if (vm.UpdatePkg != null) await Shot("04-official-update-is-retail-encrypted");
                 try { File.Delete(partial); File.Delete(partial + ".progress"); } catch { }
