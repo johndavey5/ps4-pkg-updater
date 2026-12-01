@@ -210,7 +210,7 @@ public static class Program
                 {
                     Stretch = Stretch.Fill,
                     ViewboxUnits = BrushMappingMode.Absolute,
-                    Viewbox = new Rect(0, 0, root.ActualWidth, root.ActualHeight),
+                    Viewbox = new Rect(VisualTreeHelper.GetOffset(root).X, VisualTreeHelper.GetOffset(root).Y, root.ActualWidth, root.ActualHeight),
                 },
                 null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
         }
