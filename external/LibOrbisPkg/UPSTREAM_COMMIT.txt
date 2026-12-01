@@ -1,1 +1,2 @@
 643477263b2644e0803e0f58b8726ea4e3f3b7d4
+- Vendored with one local change: explicit Enumerable.Reverse calls in Util/Crypto.cs (newer C# compilers otherwise bind to the Span overload).

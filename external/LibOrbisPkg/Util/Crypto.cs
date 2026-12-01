@@ -172,8 +172,8 @@ namespace LibOrbisPkg.Util
     /// <returns></returns>
     public static byte[] RSA2048Encrypt(byte[] value, byte[] mod, int exp = 65537)
     {
-      var message = new BigInteger(value.Reverse().ToArray());
-      var modulus = new BigInteger(mod.Reverse().Concat(new byte[] { 0 }).ToArray());
+      var message = new BigInteger(Enumerable.Reverse(value).ToArray());
+      var modulus = new BigInteger(Enumerable.Reverse(mod).Concat(new byte[] { 0 }).ToArray());
       var exponent = new BigInteger(exp);
       var leResult = BigInteger.ModPow(message, exponent, modulus).ToByteArray().Take(256);
       return leResult
@@ -296,7 +296,7 @@ namespace LibOrbisPkg.Util
         throw new Exception("Passcode must be 32 characters long");
             
       byte[] data = new byte[96];
-      Buffer.BlockCopy(Sha256(BitConverter.GetBytes(Index).Reverse().ToArray()), 0, data, 0, 32);
+      Buffer.BlockCopy(Sha256(Enumerable.Reverse(BitConverter.GetBytes(Index)).ToArray()), 0, data, 0, 32);
       Buffer.BlockCopy(Sha256(Encoding.ASCII.GetBytes(ContentId.PadRight(48, '\0'))), 0, data, 32, 32);
       Buffer.BlockCopy(Encoding.ASCII.GetBytes(Passcode), 0, data, 64, 32);
 
