@@ -8,6 +8,7 @@ This page explains what happens inside the app at each step: what a PS4 PKG cont
 - [4. Finding the latest update on PlayStation servers](#4-finding-the-latest-update-on-playstation-servers)
 - [5. Downloading an update](#5-downloading-an-update)
 - [6. Merging an update into a game](#6-merging-an-update-into-a-game)
+- [6b. Updating dump files only (no PKG)](#6b-updating-dump-files-only-no-pkg)
 - [7. Which inputs can be merged](#7-which-inputs-can-be-merged)
 - [8. Code map](#8-code-map)
 - [9. How the screenshots are made](#9-how-the-screenshots-are-made)
@@ -151,6 +152,23 @@ The result is a single game PKG at the update's version. If the update added PS4
 ![Merged PKG loaded](screenshots/08-merged-pkg-loaded.png)
 
 **Disk space:** a merge needs about twice the game size plus the update size free on the output drive. The app warns you if there's less.
+
+## 6b. Updating dump files only (no PKG)
+
+Choose **Create → Updated dump files only (no PKG)** to apply the update to the game's files without building a package. `PkgMerger.UpdateDumpAsync` does this:
+
+1. **Validate** the inputs, the same as for a PKG merge.
+2. **Choose a target folder:**
+   * *New folder* (the default): `<output folder>\<TITLEID>-app-A<appver>-updated`, with ` (2)`, ` (3)`, … added if it already exists. The game is copied there first (if the game is an fPKG, it's extracted there). Your original dump isn't changed.
+   * *Update the game dump itself:* the game dump folder is the target, so nothing is copied. This needs the game to be a dump folder, and the app asks you to confirm because the files are overwritten.
+3. **Apply the update.** The update's files (from a dump folder or an fPKG) are written over the target. Changed files are replaced and new files are added.
+   The game keeps **its own** `sce_sys/keystone` and its PlayGo/licence files (`playgo-chunk.dat`, `license.dat`, …). The update's copies of those files describe the patch package, not the game, so they're skipped.
+4. **Fix `param.sfo`.** The update's `param.sfo` (new `APP_VER`, PS4 Pro flag, …) becomes the game's, with `CATEGORY` changed from `gp` back to `gd`. `PUBTOOLINFO` is kept.
+
+If you cancel while a new folder is being written, the partial folder is deleted. An in-place update that's interrupted leaves the dump half-updated, which is why the app asks for confirmation.
+
+![Dump files option](screenshots/10-update-dump-files-option.png)
+![Dump files updated](screenshots/11-dump-files-updated.png)
 
 ## 7. Which inputs can be merged
 
