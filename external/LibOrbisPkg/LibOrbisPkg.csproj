@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Vendored copy of https://github.com/maxton/LibOrbisPkg (LGPL-3.0). See LICENSE.txt. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>LibOrbisPkg</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);CORE</DefineConstants>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS0168;CS0219;CS0414;CS0649;CS0169;CS8981;SYSLIB0021;SYSLIB0022;SYSLIB0023;SYSLIB0045;CA1416;CS0618;SYSLIB0048</NoWarn>
+  </PropertyGroup>
+</Project>

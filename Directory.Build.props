@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <DebugType>embedded</DebugType>
+    <Authors>johndavey5</Authors>
+  </PropertyGroup>
+</Project>

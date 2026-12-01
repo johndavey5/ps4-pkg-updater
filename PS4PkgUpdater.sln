@@ -1,0 +1,52 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "external", "external", "{EEB028CC-0C60-4224-B1C0-47225A46F316}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LibOrbisPkg", "external\LibOrbisPkg\LibOrbisPkg.csproj", "{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{09FEFFB9-222F-4448-BCA2-3B5E8378756C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PS4PkgUpdater.Core", "src\PS4PkgUpdater.Core\PS4PkgUpdater.Core.csproj", "{D184B97F-E22A-4EF2-AD8C-B0E6F190728C}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{D538D6F6-E2CD-47D0-9A61-93B07CCFE12C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PS4PkgUpdater.Tests", "tests\PS4PkgUpdater.Tests\PS4PkgUpdater.Tests.csproj", "{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PS4PkgUpdater", "src\PS4PkgUpdater\PS4PkgUpdater.csproj", "{F761E14E-166C-4658-8B73-AD09D3439F22}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D184B97F-E22A-4EF2-AD8C-B0E6F190728C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D184B97F-E22A-4EF2-AD8C-B0E6F190728C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D184B97F-E22A-4EF2-AD8C-B0E6F190728C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D184B97F-E22A-4EF2-AD8C-B0E6F190728C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F761E14E-166C-4658-8B73-AD09D3439F22}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F761E14E-166C-4658-8B73-AD09D3439F22}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F761E14E-166C-4658-8B73-AD09D3439F22}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F761E14E-166C-4658-8B73-AD09D3439F22}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{2FC2ACB2-0FA1-462E-BCBE-B1616D4C5ABF} = {EEB028CC-0C60-4224-B1C0-47225A46F316}
+		{D184B97F-E22A-4EF2-AD8C-B0E6F190728C} = {09FEFFB9-222F-4448-BCA2-3B5E8378756C}
+		{8A319FD2-E0AF-4CD9-A59E-4471CA14FFFE} = {D538D6F6-E2CD-47D0-9A61-93B07CCFE12C}
+		{F761E14E-166C-4658-8B73-AD09D3439F22} = {09FEFFB9-222F-4448-BCA2-3B5E8378756C}
+	EndGlobalSection
+EndGlobal

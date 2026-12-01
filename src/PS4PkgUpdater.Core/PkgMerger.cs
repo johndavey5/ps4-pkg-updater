@@ -1,0 +1,196 @@
+using System.IO.MemoryMappedFiles;
+using LibOrbisPkg.GP4;
+using LibOrbisPkg.PFS;
+using LibOrbisPkg.PKG;
+using LibOrbisPkg.SFO;
+
+namespace PS4PkgUpdater.Core;
+
+public sealed class MergeException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// Merges a game PKG and an update (patch) PKG into a single new game PKG whose content is the
+/// game with the update applied: patch files replace / add to base files, and the patch's
+/// param.sfo (new APP_VER, PS4 Pro flags, ...) becomes the game's param.sfo.
+///
+/// Both packages must be decryptable with the publicly known fake-PKG keys (fPKGs with the zero
+/// passcode). Retail packages encrypted with Sony's console keys cannot be opened by this tool.
+/// The output is a fake PKG built with LibOrbisPkg.
+/// </summary>
+public sealed class PkgMerger
+{
+    private static readonly HashSet<EntryId> GeneratedEntries =
+    [
+        EntryId.DIGESTS, EntryId.ENTRY_KEYS, EntryId.IMAGE_KEY, EntryId.GENERAL_DIGESTS, EntryId.METAS,
+        EntryId.ENTRY_NAMES, EntryId.LICENSE_DAT, EntryId.LICENSE_INFO, EntryId.PSRESERVED_DAT,
+        EntryId.PLAYGO_CHUNK_DAT, EntryId.PLAYGO_CHUNK_SHA, EntryId.PLAYGO_MANIFEST_XML,
+    ];
+
+    public string? TempRoot { get; init; }
+    public bool KeepWorkDirectory { get; init; }
+
+    /// <summary>Checks that the two packages can be merged. Returns null when OK, otherwise a reason.</summary>
+    public static string? Validate(PkgInfo game, PkgInfo update)
+    {
+        if (!game.IsApplication) return $"The base package is not a game/application (category '{game.Category}').";
+        if (!update.IsPatch) return $"The update package is not a game patch (category '{update.Category}').";
+        if (!string.Equals(game.TitleId, update.TitleId, StringComparison.OrdinalIgnoreCase))
+            return $"Title IDs do not match: game is {game.TitleId}, update is {update.TitleId}.";
+        if (!game.IsFakePkg) return "The game PKG is retail-encrypted and cannot be opened with the public fake-PKG keys. Only fake PKGs (fPKG) can be merged.";
+        if (!update.IsFakePkg) return "The update PKG is retail-encrypted (official updates from Sony's servers are). It must be a fake PKG (fPKG) to be merged.";
+        return null;
+    }
+
+    public async Task<string> MergeAsync(string gamePkgPath, string updatePkgPath, string outputDirectory,
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+    {
+        var game = PkgInspector.Inspect(gamePkgPath);
+        var update = PkgInspector.Inspect(updatePkgPath);
+        if (Validate(game, update) is { } problem) throw new MergeException(problem);
+
+        Directory.CreateDirectory(outputDirectory);
+        var work = Path.Combine(TempRoot ?? outputDirectory, $".merge-{game.TitleId}-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(work);
+        try
+        {
+            return await Task.Run(() =>
+            {
+                progress?.Report(new("Extracting game", 0, Path.GetFileName(gamePkgPath)));
+                var baseInfo = ExtractPkg(gamePkgPath, work, f => progress?.Report(new("Extracting game", f * 0.35)), ct);
+
+                progress?.Report(new("Applying update", 0.35, Path.GetFileName(updatePkgPath)));
+                var patchInfo = ExtractPkg(updatePkgPath, work, f => progress?.Report(new("Applying update", 0.35 + f * 0.25)), ct);
+
+                ct.ThrowIfCancellationRequested();
+                progress?.Report(new("Preparing package", 0.6));
+                // The patch's keystone was made for the patch; let the builder regenerate one for the new package.
+                File.Delete(Path.Combine(work, "sce_sys", "keystone"));
+                var creationDate = FixParamSfo(Path.Combine(work, "sce_sys", "param.sfo"));
+
+                var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
+                project.volume.Package.ContentId = game.ContentId;
+                project.volume.Package.Passcode = PkgInspector.ZeroPasscode;
+                project.volume.Package.CreationDate = creationDate ?? "";
+                project.volume.TimeStamp = patchInfo.Timestamp > baseInfo.Timestamp ? patchInfo.Timestamp : baseInfo.Timestamp;
+                AddDirectoryToProject(project, work);
+
+                var outName = $"{game.ContentId}-A{update.AppVersion.Replace(".", "")}-V{update.Version.Replace(".", "")}-merged.pkg";
+                var outPath = Path.Combine(outputDirectory, outName);
+                var tmpOut = outPath + ".tmp";
+                progress?.Report(new("Building merged PKG", 0.65, outName));
+                var props = PkgProperties.FromGp4(project, work);
+                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building merged PKG", 0.8, msg)));
+                ct.ThrowIfCancellationRequested();
+                File.Move(tmpOut, outPath, overwrite: true);
+                progress?.Report(new("Done", 1, outName));
+                return outPath;
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not (MergeException or OperationCanceledException))
+        {
+            throw new MergeException($"Merge failed: {ex.Message}", ex);
+        }
+        finally
+        {
+            if (!KeepWorkDirectory)
+            {
+                try { Directory.Delete(work, recursive: true); } catch { /* best effort */ }
+            }
+        }
+    }
+
+    private sealed record ExtractResult(DateTime Timestamp);
+
+    /// <summary>Extracts sce_sys entries and all PFS files of a PKG into dir, overwriting existing files.</summary>
+    private static ExtractResult ExtractPkg(string pkgPath, string dir, Action<double> onProgress, CancellationToken ct)
+    {
+        using var mmf = MemoryMappedFile.CreateFromFile(pkgPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+        Pkg pkg;
+        using (var s = mmf.CreateViewStream(0, 0, MemoryMappedFileAccess.Read))
+            pkg = new PkgReader(s).ReadPkg();
+        var ekpfs = PkgInspector.GetEkpfs(pkg) ?? throw new MergeException($"{Path.GetFileName(pkgPath)} cannot be decrypted.");
+
+        // 1. sce_sys entries stored in the PKG header area (param.sfo, icon0.png, changeinfo, trophies, ...)
+        var sysDir = Path.Combine(dir, "sce_sys");
+        Directory.CreateDirectory(sysDir);
+        foreach (var meta in pkg.Metas.Metas)
+        {
+            if (GeneratedEntries.Contains(meta.id) || !EntryNames.IdToName.TryGetValue(meta.id, out var name)) continue;
+            byte[] data;
+            using (var view = mmf.CreateViewStream(meta.DataOffset, meta.Encrypted ? (meta.DataSize + 15) & ~15u : meta.DataSize, MemoryMappedFileAccess.Read))
+            {
+                data = new byte[view.Length];
+                view.ReadExactly(data);
+            }
+            if (meta.Encrypted)
+            {
+                if (meta.KeyIndex != 3) continue; // can't decrypt; keep whatever the base had
+                data = Entry.Decrypt(data, pkg, meta);
+                Array.Resize(ref data, (int)meta.DataSize);
+            }
+            else if (data.Length != meta.DataSize) Array.Resize(ref data, (int)meta.DataSize);
+            var target = Path.Combine(sysDir, name.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllBytes(target, data);
+        }
+
+        // 2. Files inside the (encrypted, compressed) PFS image
+        using var va = mmf.CreateViewAccessor((long)pkg.Header.pfs_image_offset, (long)pkg.Header.pfs_image_size, MemoryMappedFileAccess.Read);
+        var outer = new PfsReader(va, pkg.Header.pfs_flags, ekpfs);
+        var innerFile = outer.GetFile("pfs_image.dat") ?? throw new MergeException("PFS image not found in PKG.");
+        using var innerView = innerFile.GetView();
+        var inner = new PfsReader(new PFSCReader(innerView));
+        var timestamp = DateTimeOffset.FromUnixTimeSeconds(inner.Header.InodeBlockSig.Time1_sec).UtcDateTime;
+        var files = inner.GetURoot().GetAllFiles().ToList();
+        long total = Math.Max(1, files.Sum(f => f.size)), done = 0;
+        foreach (var f in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            var rel = f.FullName.StartsWith("/uroot/") ? f.FullName[7..] : f.FullName.TrimStart('/');
+            var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            f.Save(target);
+            done += f.size;
+            onProgress((double)done / total);
+        }
+        return new ExtractResult(timestamp);
+    }
+
+    /// <summary>Turns the patch's param.sfo into a game param.sfo. Returns the GP4 creation date.</summary>
+    private static string? FixParamSfo(string path)
+    {
+        if (!File.Exists(path)) throw new MergeException("Merged content has no param.sfo.");
+        ParamSfo sfo;
+        using (var f = File.OpenRead(path)) sfo = ParamSfo.FromStream(f);
+        string? date = null;
+        if (sfo["PUBTOOLINFO"] is Utf8Value info)
+        {
+            string d = "", t = "";
+            foreach (var kv in info.Value.Split(','))
+            {
+                var p = kv.Split('=');
+                if (p.Length != 2) continue;
+                if (p[0] == "c_date" && p[1].Length >= 8) d = $"{p[1][..4]}-{p[1][4..6]}-{p[1][6..8]}";
+                if (p[0] == "c_time" && p[1].Length >= 6) t = $" {p[1][..2]}:{p[1][2..4]}:{p[1][4..6]}";
+            }
+            if (d != "") date = d + t;
+        }
+        sfo["CATEGORY"] = new Utf8Value("CATEGORY", "gd", 4);
+        sfo["PUBTOOLINFO"] = null;
+        sfo["PUBTOOLVER"] = null;
+        using (var f = File.Create(path)) sfo.Write(f);
+        return date;
+    }
+
+    private static void AddDirectoryToProject(Gp4Project project, string root)
+    {
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
+        {
+            var rel = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+            var parts = rel.Split('/');
+            Dir? parent = null;
+            for (var i = 0; i < parts.Length - 1; i++) parent = project.AddDir(parent, parts[i]);
+            project.files.Items.Add(new Gp4File { OrigPath = rel, TargetPath = rel });
+        }
+    }
+}

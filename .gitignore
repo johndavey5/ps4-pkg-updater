@@ -1,0 +1,8 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+*.pkg
+*.pkg.progress
+TestResults/

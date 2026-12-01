@@ -1,0 +1,336 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using Microsoft.Win32;
+using PS4PkgUpdater.Core;
+
+namespace PS4PkgUpdater.ViewModels;
+
+public enum ProStatus { Unknown, Checking, NotSupported, Native, ViaUpdate }
+
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly PsnUpdateClient _client = new();
+    private readonly AppSettings _settings = AppSettings.Load();
+    private CancellationTokenSource? _cts;
+
+    public MainViewModel()
+    {
+        OutputFolder = _settings.OutputFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "PS4 PKG Updater");
+        BrowseGameCommand = new RelayCommand(async () => { if (PickPkg("Select a PS4 game PKG") is { } p) await LoadGameAsync(p); }, () => !IsBusy);
+        CheckUpdatesCommand = new RelayCommand(CheckUpdatesAsync, () => Game != null && !IsBusy);
+        DownloadCommand = new RelayCommand(DownloadAsync, () => LatestUpdate is { Pieces.Count: > 0 } && !IsBusy);
+        BrowseUpdateCommand = new RelayCommand(async () => { if (PickPkg("Select the update (patch) PKG") is { } p) await LoadUpdatePkgAsync(p); }, () => Game != null && !IsBusy);
+        BrowseOutputCommand = new RelayCommand(() => { BrowseOutput(); return Task.CompletedTask; }, () => !IsBusy);
+        MergeCommand = new RelayCommand(MergeAsync, () => Game != null && UpdatePkg != null && !IsBusy);
+        CancelCommand = new RelayCommand(() => { _cts?.Cancel(); return Task.CompletedTask; }, () => IsBusy);
+        OpenOutputCommand = new RelayCommand(() => { OpenFolder(LastOutputFile ?? OutputFolder); return Task.CompletedTask; });
+        ClearCommand = new RelayCommand(() => { Reset(); return Task.CompletedTask; }, () => !IsBusy);
+        Log("Ready. Drop a PS4 game PKG onto the window or click Browse.");
+    }
+
+    // ---------- Commands ----------
+    public ICommand BrowseGameCommand { get; }
+    public ICommand CheckUpdatesCommand { get; }
+    public ICommand DownloadCommand { get; }
+    public ICommand BrowseUpdateCommand { get; }
+    public ICommand BrowseOutputCommand { get; }
+    public ICommand MergeCommand { get; }
+    public ICommand CancelCommand { get; }
+    public ICommand OpenOutputCommand { get; }
+    public ICommand ClearCommand { get; }
+
+    // ---------- State ----------
+    private PkgInfo? _game;
+    public PkgInfo? Game { get => _game; private set { if (Set(ref _game, value)) { OnPropertyChanged(nameof(HasGame)); UpdateProStatus(); } } }
+    public bool HasGame => Game != null;
+
+    private BitmapImage? _gameIcon;
+    public BitmapImage? GameIcon { get => _gameIcon; private set => Set(ref _gameIcon, value); }
+
+    private UpdateInfo? _updateInfo;
+    public UpdateInfo? UpdateInfo { get => _updateInfo; private set => Set(ref _updateInfo, value); }
+
+    private UpdatePackage? _latestUpdate;
+    public UpdatePackage? LatestUpdate { get => _latestUpdate; private set { if (Set(ref _latestUpdate, value)) { OnPropertyChanged(nameof(HasLatestUpdate)); UpdateProStatus(); } } }
+    public bool HasLatestUpdate => LatestUpdate != null;
+
+    private string _updateStatus = "Load a game to check for updates.";
+    public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
+
+    private PkgInfo? _updatePkg;
+    public PkgInfo? UpdatePkg { get => _updatePkg; private set { if (Set(ref _updatePkg, value)) { OnPropertyChanged(nameof(UpdatePkgPath)); OnPropertyChanged(nameof(MergeHint)); UpdateProStatus(); } } }
+    public string UpdatePkgPath => UpdatePkg?.FilePath ?? "No update PKG selected";
+
+    public string MergeHint
+    {
+        get
+        {
+            if (Game == null) return "Load a game first.";
+            if (UpdatePkg == null) return "Download the latest update or browse for an update PKG.";
+            return PkgMerger.Validate(Game, UpdatePkg) is { } problem
+                ? "⚠ " + problem
+                : $"Ready: {Game.TitleId} v{Game.AppVersion} + update v{UpdatePkg.AppVersion} → merged v{UpdatePkg.AppVersion}";
+        }
+    }
+    public bool CanMergeCleanly => Game != null && UpdatePkg != null && PkgMerger.Validate(Game, UpdatePkg) == null;
+
+    private string _outputFolder = "";
+    public string OutputFolder { get => _outputFolder; set { if (Set(ref _outputFolder, value)) { _settings.OutputFolder = value; _settings.Save(); } } }
+
+    private string? _lastOutputFile;
+    public string? LastOutputFile { get => _lastOutputFile; private set => Set(ref _lastOutputFile, value); }
+
+    private ProStatus _proStatus;
+    public ProStatus ProStatus { get => _proStatus; private set { if (Set(ref _proStatus, value)) { OnPropertyChanged(nameof(ProStatusText)); OnPropertyChanged(nameof(IsProReady)); } } }
+    public bool IsProReady => ProStatus is ProStatus.Native or ProStatus.ViaUpdate;
+    public string ProStatusText => ProStatus switch
+    {
+        ProStatus.Native => "This game supports PS4 Pro enhanced mode.",
+        ProStatus.ViaUpdate => $"PS4 Pro enhancements are added by update v{(UpdatePkg?.IsPs4ProEnhanced == true ? UpdatePkg.AppVersion : LatestUpdate?.AppVersion ?? LatestUpdate?.Version)}.",
+        ProStatus.Checking => "Checking for PS4 Pro support…",
+        ProStatus.NotSupported => "No PS4 Pro enhancements found for this game.",
+        _ => "",
+    };
+
+    private bool _isBusy;
+    public bool IsBusy { get => _isBusy; private set { if (Set(ref _isBusy, value)) CommandManager.InvalidateRequerySuggested(); } }
+
+    private double _progress;
+    public double Progress { get => _progress; private set => Set(ref _progress, value); }
+
+    private bool _isIndeterminate;
+    public bool IsIndeterminate { get => _isIndeterminate; private set => Set(ref _isIndeterminate, value); }
+
+    private string _statusText = "Ready";
+    public string StatusText { get => _statusText; private set => Set(ref _statusText, value); }
+
+    public ObservableCollection<string> LogLines { get; } = new();
+
+    // ---------- Actions ----------
+    public async Task LoadGameAsync(string path)
+    {
+        Reset();
+        await RunAsync("Reading PKG…", indeterminate: true, async ct =>
+        {
+            var info = await Task.Run(() => PkgInspector.Inspect(path), ct);
+            if (info.IsPatch)
+            {
+                // The user dropped an update instead of a game — be helpful.
+                Log($"{Path.GetFileName(path)} is an update PKG (v{info.AppVersion}). Load the base game first, then select this as the update.");
+                MessageBox.Show(Application.Current.MainWindow,
+                    "That file is an update (patch) PKG. Please load the base game PKG first; you can then select this file as the update to merge.",
+                    "Update PKG detected", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            Game = info;
+            GameIcon = ToImage(info.Icon);
+            Log($"Loaded {info.Title} [{info.TitleId}] v{info.AppVersion} ({(info.IsFakePkg ? "fake PKG" : "retail-encrypted PKG")}).");
+            Log(info.IsPs4ProEnhanced ? "✔ Game param.sfo has the PS4 Pro (NEO) flag." : "Game param.sfo has no PS4 Pro flag; checking updates…");
+        });
+        if (Game != null) await CheckUpdatesAsync();
+    }
+
+    private async Task CheckUpdatesAsync()
+    {
+        if (Game == null) return;
+        LatestUpdate = null;
+        UpdateInfo = null;
+        if (!Game.IsPs4ProEnhanced) ProStatus = ProStatus.Checking;
+        UpdateStatus = "Contacting PlayStation update server…";
+        await RunAsync("Checking for updates…", indeterminate: true, async ct =>
+        {
+            try
+            {
+                var info = await _client.GetUpdatesAsync(Game.TitleId, ct);
+                UpdateInfo = info;
+                var latest = info.Latest;
+                if (latest == null)
+                {
+                    UpdateStatus = "No updates are available for this title.";
+                    Log($"No updates found for {Game.TitleId}.");
+                    return;
+                }
+                Log($"Latest update for {Game.TitleId}: v{latest.Version}, {Format.Bytes(latest.Size)}, {latest.Pieces.Count} part(s).");
+                StatusText = "Checking update for PS4 Pro support…";
+                if (await _client.ProbeAsync(latest, ct))
+                    Log(latest.AddsPs4ProSupport == true ? $"✔ Update v{latest.Version} enables PS4 Pro enhancements." : $"Update v{latest.Version} does not set the PS4 Pro flag.");
+                else
+                    Log("Could not read the update's param.sfo (PS4 Pro check skipped).");
+                LatestUpdate = latest;
+                UpdateStatus = IsNewer(latest.Version, Game.AppVersion)
+                    ? $"Update v{latest.Version} is available."
+                    : $"Your PKG is already v{Game.AppVersion}; the latest update is v{latest.Version}.";
+            }
+            catch (Exception ex) when (ex is UpdateServerException or HttpRequestException)
+            {
+                UpdateStatus = "Could not reach the update server.";
+                Log("Error: " + ex.Message);
+            }
+            finally
+            {
+                UpdateProStatus();
+            }
+        });
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (LatestUpdate == null || Game == null) return;
+        var folder = Path.Combine(OutputFolder, "Updates");
+        await RunAsync("Downloading update…", indeterminate: false, async ct =>
+        {
+            Log($"Downloading update v{LatestUpdate.Version} ({Format.Bytes(LatestUpdate.Size)}) to {folder}");
+            var path = await _client.DownloadAsync(LatestUpdate, folder, MakeProgress(), ct);
+            Log($"✔ Downloaded {Path.GetFileName(path)}");
+            await LoadUpdatePkgCoreAsync(path, ct);
+        });
+    }
+
+    private Task LoadUpdatePkgAsync(string path) =>
+        RunAsync("Reading update PKG…", indeterminate: true, ct => LoadUpdatePkgCoreAsync(path, ct));
+
+    private async Task LoadUpdatePkgCoreAsync(string path, CancellationToken ct)
+    {
+        var info = await Task.Run(() => PkgInspector.Inspect(path), ct);
+        UpdatePkg = info;
+        Log($"Update PKG: {info.Title} [{info.TitleId}] v{info.AppVersion}, {(info.IsFakePkg ? "fake PKG" : "retail-encrypted")}{(info.IsPs4ProEnhanced ? ", PS4 Pro enhanced" : "")}.");
+        if (Game != null && PkgMerger.Validate(Game, info) is { } problem) Log("⚠ " + problem);
+    }
+
+    private async Task MergeAsync()
+    {
+        if (Game == null || UpdatePkg == null) return;
+        if (PkgMerger.Validate(Game, UpdatePkg) is { } problem)
+        {
+            MessageBox.Show(Application.Current.MainWindow, problem, "Cannot merge", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var need = (Game.FileSize + UpdatePkg.FileSize) * 2;
+        await RunAsync("Merging…", indeterminate: false, async ct =>
+        {
+            Directory.CreateDirectory(OutputFolder);
+            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(OutputFolder))!).AvailableFreeSpace;
+            if (free < need)
+                Log($"⚠ Low disk space: about {Format.Bytes(need)} may be needed, {Format.Bytes(free)} free.");
+            Log($"Merging {Path.GetFileName(Game.FilePath)} + {Path.GetFileName(UpdatePkg.FilePath)}…");
+            var output = await new PkgMerger().MergeAsync(Game.FilePath, UpdatePkg.FilePath, OutputFolder, MakeProgress(), ct);
+            LastOutputFile = output;
+            Log($"✔ Created {output}");
+            MessageBox.Show(Application.Current.MainWindow, $"Merged PKG created:\n\n{output}", "Merge complete", MessageBoxButton.OK, MessageBoxImage.Information);
+        });
+    }
+
+    // ---------- Helpers ----------
+    private async Task RunAsync(string status, bool indeterminate, Func<CancellationToken, Task> work)
+    {
+        _cts = new CancellationTokenSource();
+        IsBusy = true;
+        IsIndeterminate = indeterminate;
+        Progress = 0;
+        StatusText = status;
+        try
+        {
+            await work(_cts.Token);
+            StatusText = "Ready";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Cancelled";
+            Log("Operation cancelled.");
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Error";
+            Log("Error: " + ex.Message);
+            MessageBox.Show(Application.Current.MainWindow, ex.Message, "PS4 PKG Updater", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            IsBusy = false;
+            IsIndeterminate = false;
+            _cts.Dispose();
+            _cts = null;
+            OnPropertyChanged(nameof(MergeHint));
+            OnPropertyChanged(nameof(CanMergeCleanly));
+        }
+    }
+
+    private IProgress<OperationProgress> MakeProgress() => new Progress<OperationProgress>(p =>
+    {
+        Progress = p.Fraction * 100;
+        StatusText = p.Detail is { Length: > 0 } d && p.Stage != "Building merged PKG" ? $"{p.Stage} — {d}" : p.Stage;
+        if (p.Stage == "Building merged PKG" && p.Detail != null) Log("  " + p.Detail);
+    });
+
+    private void UpdateProStatus()
+    {
+        if (Game == null) { ProStatus = ProStatus.Unknown; return; }
+        if (Game.IsPs4ProEnhanced) ProStatus = ProStatus.Native;
+        else if (UpdatePkg?.IsPs4ProEnhanced == true || LatestUpdate?.AddsPs4ProSupport == true) ProStatus = ProStatus.ViaUpdate;
+        else ProStatus = ProStatus.NotSupported;
+        OnPropertyChanged(nameof(ProStatusText));
+    }
+
+    private void Reset()
+    {
+        Game = null;
+        GameIcon = null;
+        UpdateInfo = null;
+        LatestUpdate = null;
+        UpdatePkg = null;
+        LastOutputFile = null;
+        ProStatus = ProStatus.Unknown;
+        UpdateStatus = "Load a game to check for updates.";
+        OnPropertyChanged(nameof(MergeHint));
+    }
+
+    public void Log(string line) => LogLines.Add($"[{DateTime.Now:HH:mm:ss}] {line}");
+
+    private static bool IsNewer(string a, string b) =>
+        Version.TryParse(a, out var va) && Version.TryParse(b, out var vb) ? va > vb : !string.Equals(a, b);
+
+    private static string? PickPkg(string title)
+    {
+        var dlg = new OpenFileDialog { Title = title, Filter = "PS4 packages (*.pkg)|*.pkg|All files (*.*)|*.*" };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
+    private void BrowseOutput()
+    {
+        var dlg = new OpenFolderDialog { Title = "Choose where merged PKGs are saved" };
+        if (Directory.Exists(OutputFolder)) dlg.InitialDirectory = OutputFolder;
+        if (dlg.ShowDialog() == true) OutputFolder = dlg.FolderName;
+    }
+
+    private static void OpenFolder(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) Process.Start("explorer.exe", $"/select,\"{path}\"");
+            else { Directory.CreateDirectory(path); Process.Start("explorer.exe", $"\"{path}\""); }
+        }
+        catch { /* ignore */ }
+    }
+
+    private static BitmapImage? ToImage(byte[]? bytes)
+    {
+        if (bytes == null) return null;
+        try
+        {
+            var img = new BitmapImage();
+            using var ms = new MemoryStream(bytes);
+            img.BeginInit();
+            img.CacheOption = BitmapCacheOption.OnLoad;
+            img.StreamSource = ms;
+            img.EndInit();
+            img.Freeze();
+            return img;
+        }
+        catch { return null; }
+    }
+}
