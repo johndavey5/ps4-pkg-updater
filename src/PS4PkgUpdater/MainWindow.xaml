@@ -66,8 +66,16 @@
           </Border>
 
           <!-- Game details -->
-          <ScrollViewer VerticalScrollBarVisibility="Auto"
-                        Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
+          <DockPanel Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
+          <Button DockPanel.Dock="Bottom" Margin="0,14,0,0" Command="{Binding BuildPkgFromDumpCommand}" HorizontalAlignment="Stretch"
+                      Visibility="{Binding IsGameDump, Converter={StaticResource Vis}}"
+                      ToolTip="Turn this game dump folder into a fake PKG as it is — no update is merged. The PKG is saved to the output folder.">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="📦" Margin="0,0,8,0" />
+                  <TextBlock Text="Build PKG from this dump (no update)" />
+                </StackPanel>
+              </Button>
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel>
               <Grid>
                 <Border CornerRadius="12" Height="220" Width="220" HorizontalAlignment="Center" Background="{StaticResource Surface2}" ClipToBounds="True">
@@ -137,17 +145,9 @@
                 <TextBlock Style="{StaticResource Label}" Grid.Row="5" Text="File" />
                 <TextBlock Style="{StaticResource Value}" Grid.Row="5" Grid.Column="1" Text="{Binding Game.FilePath}" ToolTip="{Binding Game.FilePath}" />
               </Grid>
-
-              <Button Margin="0,16,0,0" Command="{Binding BuildPkgFromDumpCommand}" HorizontalAlignment="Stretch"
-                      Visibility="{Binding IsGameDump, Converter={StaticResource Vis}}"
-                      ToolTip="Turn this game dump folder into a fake PKG as it is — no update is merged. The PKG is saved to the output folder.">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="📦" Margin="0,0,8,0" />
-                  <TextBlock Text="Build PKG from this dump (no update)" />
-                </StackPanel>
-              </Button>
             </StackPanel>
           </ScrollViewer>
+          </DockPanel>
         </Grid>
       </Border>
 
