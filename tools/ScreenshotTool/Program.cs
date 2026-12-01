@@ -195,14 +195,25 @@ public static class Program
     private static async Task Shot(string name)
     {
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-        var root = (Panel)_win.Content;
-        root.Background ??= _win.Background;
+        var root = (FrameworkElement)_win.Content;
         root.UpdateLayout();
+        // Render the window's client area: background + content at its margin offset.
+        // (Rendering the element directly would apply its offset and crop the right/bottom edges.)
+        var m = root.Margin;
+        var width = root.ActualWidth + m.Left + m.Right;
+        var height = root.ActualHeight + m.Top + m.Bottom;
+        var dv = new DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(_win.Background, null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
+                null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
+        }
         const double scale = 2.0;
-        var w = (int)Math.Ceiling(root.ActualWidth * scale);
-        var h = (int)Math.Ceiling(root.ActualHeight * scale);
+        var w = (int)Math.Ceiling(width * scale);
+        var h = (int)Math.Ceiling(height * scale);
         var bmp = new RenderTargetBitmap(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        bmp.Render(root);
+        bmp.Render(dv);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(bmp));
         var path = Path.Combine(_out, name + ".png");

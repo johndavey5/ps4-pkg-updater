@@ -28,7 +28,7 @@ public sealed class MainViewModel : ObservableObject
         BrowseUpdateCommand = new RelayCommand(async () => { if (PickPkg("Select the update (patch) PKG") is { } p) await LoadUpdatePkgAsync(p); }, () => Game != null && !IsBusy);
         BrowseUpdateFolderCommand = new RelayCommand(async () => { if (PickFolder("Select a decrypted update dump folder (contains sce_sys)") is { } p) await LoadUpdatePkgAsync(p); }, () => Game != null && !IsBusy);
         BrowseOutputCommand = new RelayCommand(() => { BrowseOutput(); return Task.CompletedTask; }, () => !IsBusy);
-        MergeCommand = new RelayCommand(MergeAsync, () => Game != null && UpdatePkg != null && !IsBusy);
+        MergeCommand = new RelayCommand(MergeAsync, () => CanMergeCleanly && !IsBusy);
         CancelCommand = new RelayCommand(() => { _cts?.Cancel(); return Task.CompletedTask; }, () => IsBusy);
         OpenOutputCommand = new RelayCommand(() => { OpenFolder(LastOutputFile ?? OutputFolder); return Task.CompletedTask; });
         ClearCommand = new RelayCommand(() => { Reset(); return Task.CompletedTask; }, () => !IsBusy);
