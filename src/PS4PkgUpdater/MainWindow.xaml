@@ -254,6 +254,18 @@
               <Button Grid.Column="2" Margin="8,0,0,0" Height="34" Content="Folder…" Command="{Binding BrowseUpdateFolderCommand}" ToolTip="Choose an update dump folder" />
             </Grid>
 
+            <!-- Update dump files: where the result goes -->
+            <WrapPanel Margin="2,10,0,0" Visibility="{Binding IsUpdateDumpMode, Converter={StaticResource Vis}}">
+              <CheckBox IsChecked="{Binding WriteCopy}" Margin="0,0,22,0"
+                        ToolTip="Off (default): the game dump folder itself is updated. On: an updated copy is written to the output folder and the game dump isn't changed.">
+                <TextBlock Text="Write an updated copy instead of updating the game folder" />
+              </CheckBox>
+              <CheckBox IsChecked="{Binding BackupReplacedFiles}" Visibility="{Binding UpdateInPlace, Converter={StaticResource Vis}}"
+                        ToolTip="Keeps the game files the update replaces in a backup folder next to the dump, so the update can be undone">
+                <TextBlock Text="Back up replaced files" />
+              </CheckBox>
+            </WrapPanel>
+
             <!-- the big button -->
             <Grid Margin="0,12,0,0">
               <Grid.ColumnDefinitions>
@@ -327,7 +339,10 @@
                 <TextBlock Text="Check updates for PS4 Pro enhancements (reads a few KB)" TextWrapping="Wrap" />
               </CheckBox>
               <CheckBox Margin="0,10,0,0" IsChecked="{Binding UpdateInPlace}">
-                <TextBlock Text="Update dump files in place (no copy — saves disk space)" TextWrapping="Wrap" />
+                <TextBlock Text="Update dump files: update the game dump folder itself" TextWrapping="Wrap" />
+              </CheckBox>
+              <CheckBox Margin="0,10,0,0" IsChecked="{Binding BackupReplacedFiles}">
+                <TextBlock Text="Back up the game files an update replaces (lets you undo)" TextWrapping="Wrap" />
               </CheckBox>
               <CheckBox Margin="0,10,0,0" IsChecked="{Binding VerifyOutput}"
                         ToolTip="Re-opens the result and checks digests, keys, param.sfo, keystone, eboot/modules and every file's SHA-256">

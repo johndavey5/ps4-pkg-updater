@@ -222,7 +222,7 @@ public sealed class MainViewModel : ObservableObject
 
     public string RunButtonText => Mode switch
     {
-        BuildMode.UpdateDumpFiles => UpdateInPlace ? "Update the game dump" : "Update dump files",
+        BuildMode.UpdateDumpFiles => UpdatesInPlace ? "Update the game dump folder" : "Write an updated copy",
         BuildMode.DumpToPkg => "Build PKG from dump",
         _ => "Merge update → PKG",
     };
@@ -259,8 +259,6 @@ public sealed class MainViewModel : ObservableObject
             }
             if (UpdatePkg == null) return "Choose an update: download it, or pick an update PKG / dump folder.";
             if (PkgMerger.Validate(Game, UpdatePkg) is { } problem) return problem;
-            if (Mode == BuildMode.UpdateDumpFiles && UpdateInPlace && !Game.IsFolder)
-                return "\"Update the game dump itself\" needs the game to be a dump folder.";
             return Mode == BuildMode.MergeToPkg ? ContentIdProblem : null;
         }
     }
@@ -298,7 +296,7 @@ public sealed class MainViewModel : ObservableObject
             StatusText = Mode switch
             {
                 BuildMode.DumpToPkg => $"Ready: {Game!.TitleId} v{Game.AppVersion} dump → PKG",
-                BuildMode.UpdateDumpFiles => $"Ready: {Game!.TitleId} v{Game.AppVersion} + update v{UpdatePkg!.AppVersion} → {(UpdateInPlace ? "dump updated in place" : "new dump folder")}",
+                BuildMode.UpdateDumpFiles => $"Ready: {Game!.TitleId} v{Game.AppVersion} + update v{UpdatePkg!.AppVersion} → {(UpdatesInPlace ? $"game dump folder updated{(BackupReplacedFiles ? " (backup kept)" : "")}" : "updated copy")}",
                 _ => $"Ready: {Game!.TitleId} v{Game.AppVersion} + update v{UpdatePkg!.AppVersion} → PKG v{UpdatePkg.AppVersion}",
             };
         }
@@ -347,11 +345,23 @@ public sealed class MainViewModel : ObservableObject
     private string? ContentIdProblem => ContentIdOverride is { } id && !PkgInspector.IsValidContentId(id)
         ? "The Content ID in Advanced options is not valid (example: UP9000-CUSA00552_00-ABCDEFGHIJKLMNOP)." : null;
 
-    /// <summary>Dump-files mode: write the update straight into the game dump folder instead of a copy.</summary>
+    /// <summary>Dump-files mode: update the game dump folder itself (default) instead of writing a copy.</summary>
     public bool UpdateInPlace
     {
         get => _settings.UpdateInPlace;
-        set { if (_settings.UpdateInPlace == value) return; _settings.UpdateInPlace = value; _settings.Save(); OnPropertyChanged(); RefreshStatus(); }
+        set { if (_settings.UpdateInPlace == value) return; _settings.UpdateInPlace = value; _settings.Save(); OnPropertyChanged(); OnPropertyChanged(nameof(WriteCopy)); RefreshStatus(); }
+    }
+    /// <summary>Inverse of <see cref="UpdateInPlace"/> for the "write a copy instead" tick box.</summary>
+    public bool WriteCopy { get => !UpdateInPlace; set => UpdateInPlace = !value; }
+
+    /// <summary>In-place only works on a dump folder; for a game PKG an updated copy is written.</summary>
+    private bool UpdatesInPlace => UpdateInPlace && Game?.IsFolder == true;
+
+    /// <summary>Keep the game files an in-place update replaces, so the update can be undone.</summary>
+    public bool BackupReplacedFiles
+    {
+        get => _settings.BackupReplacedFiles;
+        set { if (_settings.BackupReplacedFiles == value) return; _settings.BackupReplacedFiles = value; _settings.Save(); OnPropertyChanged(); RefreshStatus(); }
     }
 
     public bool AutoCheckUpdates
@@ -553,10 +563,15 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Applies the update to the game's dump files only (no PKG is built).</summary>
     private async Task UpdateDumpAsync(PkgInfo game, PkgInfo update)
     {
-        var inPlace = UpdateInPlace;
-        if (inPlace && !Confirm("Update the game dump itself?",
-                $"The files in\n\n{game.FilePath}\n\nwill be overwritten with the files from update v{update.AppVersion}. " +
-                "This cannot be undone, and if it is interrupted the dump may be left half-updated.\n\nContinue?"))
+        var inPlace = UpdateInPlace && game.IsFolder;
+        var backup = BackupReplacedFiles;
+        if (inPlace && !Confirm("Update the game dump folder?",
+                $"Update v{update.AppVersion} will be applied to the game dump folder\n\n{game.FilePath}\n\n" +
+                "The game's files stay in place: files the update changes are replaced, new files are added, nothing is deleted. " +
+                (backup
+                    ? "The game files that get replaced are kept in a backup folder next to the dump, so you can undo it."
+                    : "Backups are turned off, so replaced game files can't be restored.") +
+                "\n\nContinue?"))
             return;
 
         LastOutputFile = null;
@@ -567,8 +582,13 @@ public sealed class MainViewModel : ObservableObject
                 ? $"Applying update v{update.AppVersion} to {game.FilePath} (in place)…"
                 : $"Applying update v{update.AppVersion} to a copy of {Path.GetFileName(game.FilePath)} in {OutputFolder}…");
             var merger = new PkgMerger { Verify = VerifyOutput };
-            var output = await merger.UpdateDumpAsync(game.FilePath, update.FilePath, OutputFolder, inPlace, MakeProgress(), ct);
-            Finished(output, update.Icon ?? game.Icon, $"The dump files were updated to v{update.AppVersion}:\n\n{output}", "Dump updated", merger.LastReport);
+            var output = await merger.UpdateDumpAsync(game.FilePath, update.FilePath, OutputFolder, inPlace, MakeProgress(), ct, backup);
+            var text = inPlace
+                ? $"The game dump folder was updated to v{update.AppVersion}:\n\n{output}" +
+                  (merger.BackupFolder != null ? $"\n\nThe game files the update replaced are backed up in:\n{merger.BackupFolder}" : "")
+                : $"An updated copy of the game (v{update.AppVersion}) was written to:\n\n{output}\n\nThe original game dump was not changed.";
+            if (merger.BackupFolder != null) Log($"Backup of replaced game files: {merger.BackupFolder}");
+            Finished(output, update.Icon ?? game.Icon, text, inPlace ? "Game dump updated" : "Updated copy written", merger.LastReport);
         });
         // Re-read the game so the card shows the new version (and PS4 Pro flag).
         if (inPlace && LastOutputFile == game.FilePath) await LoadAnyAsync(game.FilePath);

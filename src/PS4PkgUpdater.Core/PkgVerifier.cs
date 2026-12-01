@@ -154,7 +154,8 @@ public static class PkgVerifier
         var mismatches = 0;
         void Check(string rel, long len, Func<byte[]> hash)
         {
-            if (skip(rel)) return;
+            // param.sfo is deliberately changed (CATEGORY gp → gd) and is checked above.
+            if (skip(rel) || rel.Equals("sce_sys/param.sfo", StringComparison.OrdinalIgnoreCase)) return;
             if (!dumpFiles.TryGetValue(rel, out var path)) { if (++mismatches <= 20) r.Problems.Add($"{rel} from the update is missing."); return; }
             if (new FileInfo(path).Length != len || !HashFile(path).AsSpan().SequenceEqual(hash()))
             { if (++mismatches <= 20) r.Problems.Add($"{rel} differs from the update's file."); return; }

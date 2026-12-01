@@ -83,6 +83,7 @@ public sealed class PkgMerger
         var game = PkgInspector.Inspect(gamePkgPath);
         var update = PkgInspector.Inspect(updatePkgPath);
         if (Validate(game, update) is { } problem) throw new MergeException(problem);
+        CheckFolders(game, update, outputDirectory, inPlace: false);
 
         Directory.CreateDirectory(outputDirectory);
         var work = Path.Combine(TempRoot ?? outputDirectory, $".merge-{game.TitleId}-{Guid.NewGuid():N}");
@@ -144,7 +145,12 @@ public sealed class PkgMerger
         {
             if (!KeepWorkDirectory)
             {
-                try { Directory.Delete(work, recursive: true); } catch { /* best effort */ }
+                // The temporary ".merge-…" folder this method created is the only thing ever deleted here.
+                if (Path.GetFileName(work).StartsWith(".merge-", StringComparison.Ordinal) &&
+                    !IsSameOrInside(game.FilePath, work) && !IsSameOrInside(update.FilePath, work))
+                {
+                    try { Directory.Delete(work, recursive: true); } catch { /* best effort */ }
+                }
             }
         }
     }
@@ -171,6 +177,8 @@ public sealed class PkgMerger
         if (!PkgInspector.IsValidContentId(dump.ContentId) && string.IsNullOrWhiteSpace(contentIdOverride))
             throw new MergeException($"The dump's param.sfo has an invalid CONTENT_ID ('{dump.ContentId}'). Set a Content ID in Advanced options.");
 
+        if (IsSameOrInside(outputDirectory, dump.FilePath))
+            throw new MergeException("The output folder is inside the game dump folder. Choose an output folder outside the game dump.");
         var contentId = string.IsNullOrWhiteSpace(contentIdOverride) ? dump.ContentId : contentIdOverride.Trim();
         Directory.CreateDirectory(outputDirectory);
         var outName = $"{contentId}-A{dump.AppVersion.Replace(".", "")}-V{dump.Version.Replace(".", "")}.pkg";
@@ -234,23 +242,44 @@ public sealed class PkgMerger
     /// param.sfo comes from the update with CATEGORY set back to "gd".
     /// </summary>
     public async Task<string> UpdateDumpAsync(string gamePath, string updatePath, string outputDirectory, bool inPlace,
-        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default, bool backup = true)
     {
         var game = PkgInspector.Inspect(gamePath);
         var update = PkgInspector.Inspect(updatePath);
         if (Validate(game, update) is { } problem) throw new MergeException(problem);
         if (inPlace && !game.IsFolder) throw new MergeException("Updating in place needs the game to be a dump folder.");
+        CheckFolders(game, update, outputDirectory, inPlace);
 
         string target;
-        if (inPlace) target = game.FilePath;
+        string? backupRoot = null;
+        var createdTarget = false;
+        if (inPlace)
+        {
+            target = game.FilePath;
+            if (backup)
+            {
+                // Next to the game dump (same drive), so replaced files are moved there instantly.
+                var name = $"{Path.GetFileName(target)}.backup-before-A{update.AppVersion.Replace(".", "")}";
+                backupRoot = Path.Combine(Path.GetDirectoryName(target)!, name);
+                for (var i = 2; Directory.Exists(backupRoot); i++) backupRoot = Path.Combine(Path.GetDirectoryName(target)!, $"{name} ({i})");
+            }
+        }
         else
         {
             Directory.CreateDirectory(outputDirectory);
             var name = $"{game.TitleId}-app-A{update.AppVersion.Replace(".", "")}-updated";
             target = Path.Combine(outputDirectory, name);
             for (var i = 2; Directory.Exists(target); i++) target = Path.Combine(outputDirectory, $"{name} ({i})");
+            createdTarget = true;
         }
 
+        // Every file the game dump has before the update: none of them may go missing.
+        var gameFilesBefore = game.IsFolder
+            ? Directory.EnumerateFiles(game.FilePath, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(game.FilePath, f).Replace('\\', '/')).ToList()
+            : null;
+
+        var writer = new TargetWriter(target, backupRoot);
         try
         {
             await Task.Run(() =>
@@ -263,33 +292,131 @@ public sealed class PkgMerger
                     start = 0.6;
                 }
                 progress?.Report(new("Applying update", start, Path.GetFileName(update.FilePath)));
-                Extract(update, target, IsUpdateOnlySysFile, f => progress?.Report(new("Applying update", start + f * ((Verify ? 0.9 : 0.99) - start))), ct);
+                Extract(update, writer, IsUpdateOnlySysFile, f => progress?.Report(new("Applying update", start + f * ((Verify ? 0.9 : 0.99) - start))), ct);
                 FixParamSfo(Path.Combine(target, "sce_sys", "param.sfo"), stripPubToolInfo: false);
-                if (Verify)
+
+                LastReport = Verify
+                    ? PkgVerifier.VerifyDump(target, update, IsUpdateOnlySysFile, Scale(progress, 0.9, 0.1), ct)
+                    : new VerifyReport();
+                if (gameFilesBefore != null)
                 {
-                    progress?.Report(new("Verifying", 0.9, target));
-                    LastReport = PkgVerifier.VerifyDump(target, update, IsUpdateOnlySysFile, Scale(progress, 0.9, 0.1), ct);
+                    var missing = gameFilesBefore.Where(rel => !File.Exists(Path.Combine(target, rel.Replace('/', Path.DirectorySeparatorChar)))).ToList();
+                    if (missing.Count == 0)
+                        LastReport.Passed.Add($"All {gameFilesBefore.Count} original game files are still there ({writer.Replaced} replaced by the update, {writer.Added} added).");
+                    else
+                        LastReport.Problems.Add($"{missing.Count} game file(s) are missing after the update, e.g. {missing[0]}.");
                 }
+                if (backupRoot != null && Directory.Exists(backupRoot))
+                    LastReport.Passed.Add($"The {writer.Replaced} game files the update replaced were backed up to {backupRoot}.");
                 progress?.Report(new("Done", 1, target));
             }, ct).ConfigureAwait(false);
+            BackupFolder = backupRoot != null && Directory.Exists(backupRoot) ? backupRoot : null;
             return target;
         }
         catch (Exception ex) when (ex is not (MergeException or OperationCanceledException))
         {
-            throw new MergeException($"Updating the dump failed: {ex.Message}", ex);
+            throw new MergeException($"Updating the dump failed: {ex.Message}" +
+                (inPlace ? " The game files that were already replaced are in the backup folder; nothing was deleted." : ""), ex);
         }
-        catch (OperationCanceledException) when (!inPlace)
+        catch (OperationCanceledException) when (createdTarget && !IsSameOrInside(target, game.FilePath))
         {
+            // Only ever delete the new folder this method created — never the game dump.
             try { Directory.Delete(target, recursive: true); } catch { /* best effort */ }
             throw;
         }
     }
 
+    /// <summary>Where an in-place update put the game files it replaced (null when there was no backup).</summary>
+    public string? BackupFolder { get; private set; }
+
     private static ExtractResult Extract(PkgInfo source, string dir, Action<double> onProgress, CancellationToken ct) =>
-        Extract(source, dir, IsGeneratedSysFile, onProgress, ct);
+        Extract(source, new TargetWriter(dir, null), IsGeneratedSysFile, onProgress, ct);
 
     private static ExtractResult Extract(PkgInfo source, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct) =>
-        source.IsFolder ? CopyFolder(source.FilePath, dir, skip, onProgress, ct) : ExtractPkg(source.FilePath, dir, skip, onProgress, ct);
+        Extract(source, new TargetWriter(dir, null), skip, onProgress, ct);
+
+    private static ExtractResult Extract(PkgInfo source, TargetWriter writer, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct) =>
+        source.IsFolder ? CopyFolder(source.FilePath, writer, skip, onProgress, ct) : ExtractPkg(source.FilePath, writer, skip, onProgress, ct);
+
+    /// <summary>
+    /// Writes files into a folder safely: each file is written to a temporary file next to it and only then
+    /// swapped in, so an error or Cancel never leaves a game file empty or cut short. Read-only files are
+    /// handled, and with a backup folder every file that gets replaced is moved there first (same drive,
+    /// so it's instant), which makes an in-place update undoable.
+    /// </summary>
+    internal sealed class TargetWriter(string root, string? backupRoot)
+    {
+        public const string TempSuffix = ".ps4upd-tmp";
+        public string Root => root;
+        public string? BackupRoot => backupRoot;
+        public int Replaced { get; private set; }
+        public int Added { get; private set; }
+
+        public void Write(string rel, Action<string> writeTo)
+        {
+            var target = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            var tmp = target + TempSuffix;
+            try { writeTo(tmp); }
+            catch { TryDelete(tmp); throw; }
+            ClearReadOnly(tmp);
+
+            if (!File.Exists(target))
+            {
+                File.Move(tmp, target);
+                Added++;
+                return;
+            }
+            ClearReadOnly(target);
+            string? backup = null;
+            if (backupRoot != null)
+            {
+                backup = Path.Combine(backupRoot, rel.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+                File.Move(target, backup, overwrite: true);
+            }
+            try { File.Move(tmp, target, overwrite: true); }
+            catch
+            {
+                // Put the original back so the game file is never lost.
+                if (backup != null && !File.Exists(target)) File.Move(backup, target);
+                TryDelete(tmp);
+                throw;
+            }
+            Replaced++;
+        }
+
+        private static void ClearReadOnly(string path)
+        {
+            var a = File.GetAttributes(path);
+            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(path, a & ~FileAttributes.ReadOnly);
+        }
+
+        private static void TryDelete(string path)
+        {
+            try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort */ }
+        }
+    }
+
+    /// <summary>True when <paramref name="path"/> is <paramref name="folder"/> or inside it.</summary>
+    internal static bool IsSameOrInside(string path, string folder)
+    {
+        var p = Path.GetFullPath(path).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        var f = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        return p.StartsWith(f, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    }
+
+    /// <summary>Rejects folder layouts that would make the app write into its own inputs.</summary>
+    private static void CheckFolders(PkgInfo game, PkgInfo? update, string outputDirectory, bool inPlace)
+    {
+        if (game.IsFolder && update is { IsFolder: true } &&
+            (IsSameOrInside(update.FilePath, game.FilePath) || IsSameOrInside(game.FilePath, update.FilePath)))
+            throw new MergeException("The update dump and the game dump are the same folder, or one is inside the other. Keep them in separate folders (e.g. CUSAxxxxx-app and CUSAxxxxx-patch).");
+        if (!inPlace && game.IsFolder && IsSameOrInside(outputDirectory, game.FilePath))
+            throw new MergeException("The output folder is inside the game dump folder. Choose an output folder outside the game dump.");
+        if (update is { IsFolder: true } && IsSameOrInside(outputDirectory, update.FilePath))
+            throw new MergeException("The output folder is inside the update dump folder. Choose an output folder outside the update dump.");
+    }
 
     /// <summary>Package-level metadata (PlayGo, license, ...) that the PKG builder regenerates.</summary>
     private static bool IsGeneratedSysFile(string rel) =>
@@ -305,7 +432,7 @@ public sealed class PkgMerger
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Copies a decrypted dump folder into dir, overwriting existing files.</summary>
-    private static ExtractResult CopyFolder(string source, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
+    private static ExtractResult CopyFolder(string source, TargetWriter writer, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
     {
         var files = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).ToList();
         long total = Math.Max(1, files.Sum(f => new FileInfo(f).Length)), done = 0;
@@ -313,10 +440,8 @@ public sealed class PkgMerger
         {
             ct.ThrowIfCancellationRequested();
             var rel = Path.GetRelativePath(source, file).Replace('\\', '/');
-            if (skip(rel)) continue;
-            var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(file, target, overwrite: true);
+            if (skip(rel) || rel.EndsWith(TargetWriter.TempSuffix, StringComparison.OrdinalIgnoreCase)) continue;
+            writer.Write(rel, tmp => File.Copy(file, tmp, overwrite: true));
             done += new FileInfo(file).Length;
             onProgress((double)done / total);
         }
@@ -324,7 +449,7 @@ public sealed class PkgMerger
     }
 
     /// <summary>Extracts sce_sys entries and all PFS files of a PKG into dir, overwriting existing files.</summary>
-    private static ExtractResult ExtractPkg(string pkgPath, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
+    private static ExtractResult ExtractPkg(string pkgPath, TargetWriter writer, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
     {
         using var mmf = MemoryMappedFile.CreateFromFile(pkgPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         Pkg pkg;
@@ -333,8 +458,6 @@ public sealed class PkgMerger
         var ekpfs = PkgInspector.GetEkpfs(pkg) ?? throw new MergeException($"{Path.GetFileName(pkgPath)} cannot be decrypted.");
 
         // 1. sce_sys entries stored in the PKG header area (param.sfo, icon0.png, changeinfo, trophies, ...)
-        var sysDir = Path.Combine(dir, "sce_sys");
-        Directory.CreateDirectory(sysDir);
         foreach (var meta in pkg.Metas.Metas)
         {
             if (GeneratedEntries.Contains(meta.id) || !EntryNames.IdToName.TryGetValue(meta.id, out var name) || skip("sce_sys/" + name)) continue;
@@ -351,9 +474,7 @@ public sealed class PkgMerger
                 Array.Resize(ref data, (int)meta.DataSize);
             }
             else if (data.Length != meta.DataSize) Array.Resize(ref data, (int)meta.DataSize);
-            var target = Path.Combine(sysDir, name.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.WriteAllBytes(target, data);
+            writer.Write("sce_sys/" + name, tmp => File.WriteAllBytes(tmp, data));
         }
 
         // 2. Files inside the (encrypted, compressed) PFS image
@@ -370,9 +491,7 @@ public sealed class PkgMerger
             ct.ThrowIfCancellationRequested();
             var rel = f.FullName.StartsWith("/uroot/") ? f.FullName[7..] : f.FullName.TrimStart('/');
             if (skip(rel)) { done += f.size; continue; }
-            var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            PfsFiles.Save(f, target);
+            writer.Write(rel, tmp => PfsFiles.Save(f, tmp));
             done += f.size;
             onProgress((double)done / total);
         }
@@ -392,7 +511,9 @@ public sealed class PkgMerger
             sfo["PUBTOOLINFO"] = null;
             sfo["PUBTOOLVER"] = null;
         }
-        using (var f = File.Create(path)) sfo.Write(f);
+        var tmp = path + TargetWriter.TempSuffix;
+        using (var f = File.Create(tmp)) sfo.Write(f);
+        File.Move(tmp, path, overwrite: true);
         return date;
     }
 

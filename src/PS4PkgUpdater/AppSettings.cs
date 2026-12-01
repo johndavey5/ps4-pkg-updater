@@ -13,7 +13,12 @@ public sealed class AppSettings
     /// <summary>Legacy (v1.2–1.3): true = "Updated dump files only".</summary>
     public bool DumpFolderOutput { get; set; }
 
-    public bool UpdateInPlace { get; set; }
+    /// <summary>"Update dump files" updates the game dump folder itself (default) instead of writing a copy.</summary>
+    public bool UpdateInPlace { get; set; } = true;
+    /// <summary>Keep the game files an in-place update replaces in "&lt;dump&gt;.backup-before-A&lt;ver&gt;".</summary>
+    public bool BackupReplacedFiles { get; set; } = true;
+    /// <summary>Settings format version (2 = in-place dump updates are the default).</summary>
+    public int SettingsVersion { get; set; } = 2;
     public bool AutoCheckUpdates { get; set; } = true;
     public bool CheckProSupport { get; set; } = true;
     public bool SaveIconWithOutput { get; set; }
@@ -33,7 +38,17 @@ public sealed class AppSettings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+                if (s.SettingsVersion < 2)
+                {
+                    // v1.5.1: updating a dump now updates the game folder itself, safely and with a backup.
+                    s.UpdateInPlace = true;
+                    s.BackupReplacedFiles = true;
+                    s.SettingsVersion = 2;
+                }
+                return s;
+            }
         }
         catch { /* ignore corrupt settings */ }
         return new();
