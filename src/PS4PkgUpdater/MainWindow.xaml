@@ -206,10 +206,8 @@
                   </StackPanel>
                 </Border>
               </WrapPanel>
-                  <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding ProStatusText}" Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis">
-                    <Run Text="Content ID " /><Run Text="{Binding Game.ContentId, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Foreground="#C9D3FF" />
-                  </TextBlock>
+                  <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding ProStatusText}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis"
+                             Visibility="{Binding IsProReady, Converter={StaticResource Vis}, ConverterParameter=invert}" />
                 </StackPanel>
               </Grid>
             </Grid>
