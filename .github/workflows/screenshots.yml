@@ -23,6 +23,24 @@ jobs:
       - name: Build screenshot tool
         run: dotnet build tools/ScreenshotTool/ScreenshotTool.csproj -c Release -o build/shots
 
+      - name: Download ShadPs4Plus-PkgExtractor (Windows)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } https://api.github.com/repos/Fennek88/shadPS4Plus-PkgExtractor/releases/latest
+          "Release: $($rel.tag_name)"
+          $rel.assets | ForEach-Object { "  asset: $($_.name)" }
+          $asset = $rel.assets | Where-Object { $_.name -match '(?i)win' -and $_.name -match '(?i)\.zip$' } | Select-Object -First 1
+          if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '(?i)\.zip$' } | Select-Object -First 1 }
+          Invoke-WebRequest $asset.browser_download_url -OutFile extractor.zip
+          Expand-Archive extractor.zip -DestinationPath extractor -Force
+          $cli = Get-ChildItem extractor -Recurse -Filter pkg_extractor_cli.exe | Select-Object -First 1
+          if (-not $cli) { $cli = Get-ChildItem extractor -Recurse -Filter pkg_extractor*.exe | Select-Object -First 1 }
+          "Extractor: $($cli.FullName)"
+          "PKG_EXTRACTOR=$($cli.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "PKG_EXTRACTOR_VERSION=$($rel.tag_name)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Take screenshots
         shell: pwsh
         run: |

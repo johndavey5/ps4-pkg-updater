@@ -233,8 +233,93 @@ public static class Program
         Log($"Standard game: pro={vm.IsProReady} standard={vm.IsStandardPs4} latest={vm.LatestUpdate?.Version} updatePro={vm.LatestUpdate?.AddsPs4ProSupport}");
         await Shot("15-standard-ps4-no-pro");
 
+        // 16–18. Dumps made with ShadPs4Plus-PkgExtractor (if the workflow downloaded it).
+        if (Environment.GetEnvironmentVariable("PKG_EXTRACTOR") is { Length: > 0 } extractor && File.Exists(extractor))
+            await ExtractorDemoAsync(vm, extractor, basePkg, patchPkg, work);
+        else Log("PKG_EXTRACTOR not set: skipping the ShadPs4Plus-PkgExtractor screenshots.");
+
         _win.Close();
         try { Directory.Delete(work, true); } catch { }
+    }
+
+    /// <summary>
+    /// Runs the real ShadPs4Plus-PkgExtractor CLI on the demo game PKG and update PKG, then loads the two
+    /// extracted dump folders into the app and merges them.
+    /// </summary>
+    private static async Task ExtractorDemoAsync(MainViewModel vm, string extractor, string gamePkg, string updatePkg, string work)
+    {
+        Log($"ShadPs4Plus-PkgExtractor: {extractor} ({Environment.GetEnvironmentVariable("PKG_EXTRACTOR_VERSION")})");
+        var dumps = Path.Combine(work, "PS4 Dumps");
+        var transcript = new StringBuilder();
+        string? Run(string pkg, string output)
+        {
+            var type = RunProcess(extractor, $"\"{pkg}\" --print-type", work, transcript);
+            var outText = RunProcess(extractor, $"\"{pkg}\" \"{output}\" --no-pause", work, transcript);
+            Log($"  {Path.GetFileName(pkg)} → type '{type?.Trim()}'");
+            return outText;
+        }
+        // Separate output roots so the two dumps can't collide, whatever the tool classifies them as.
+        var gameOut = Path.Combine(dumps, "game");
+        var updateOut = Path.Combine(dumps, "update");
+        Run(gamePkg, gameOut);
+        Run(updatePkg, updateOut);
+        File.WriteAllText(Path.Combine(_out, "extractor-transcript.txt"), transcript.ToString());
+
+        string? FindDump(string root) => Directory.Exists(root)
+            ? Directory.EnumerateFiles(root, "param.sfo", SearchOption.AllDirectories)
+                .Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "sce_sys")
+                .Select(f => Path.GetDirectoryName(Path.GetDirectoryName(f))!).FirstOrDefault()
+            : null;
+        var gameDump = FindDump(gameOut);
+        var updateDump = FindDump(updateOut);
+        Log($"  game dump: {gameDump}");
+        Log($"  update dump: {updateDump}");
+        foreach (var d in new[] { gameDump, updateDump })
+            if (d != null)
+                foreach (var f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Take(30))
+                    Log($"    {Path.GetRelativePath(dumps, f)}  ({new FileInfo(f).Length} bytes)");
+        if (gameDump == null || updateDump == null) { Log("Extractor did not produce both dumps; skipping."); return; }
+
+        vm.Mode = BuildMode.MergeToPkg;
+        await vm.LoadGameAsync(gameDump);
+        await vm.LoadUpdatePkgAsync(updateDump);
+        await Settle();
+        await Shot("16-extractor-dumps-loaded");
+
+        var merge = vm.RunAsync();
+        await WaitUntil(() => vm.Progress is > 12 and < 90 || !vm.IsBusy, TimeSpan.FromMinutes(5));
+        await Shot("17-merging-extracted-dumps");
+        await merge;
+        await Settle();
+        await Shot("18-merged-from-extracted-dumps");
+        if (vm.LastOutputFile is { } merged && File.Exists(merged))
+        {
+            var info = PkgInspector.Inspect(merged);
+            Log($"Merged from extracted dumps: {merged} {Format.Bytes(info.FileSize)} v{info.AppVersion} pro={info.IsPs4ProEnhanced} verified={vm.LastReport?.Ok}");
+        }
+    }
+
+    private static string? RunProcess(string exe, string args, string cwd, StringBuilder transcript)
+    {
+        var psi = new System.Diagnostics.ProcessStartInfo(exe, args)
+        {
+            WorkingDirectory = cwd,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var p = System.Diagnostics.Process.Start(psi)!;
+        var stdout = p.StandardOutput.ReadToEndAsync();
+        var stderr = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(600_000)) { p.Kill(); Log($"  {Path.GetFileName(exe)} {args}: timed out"); }
+        transcript.AppendLine($"> {Path.GetFileName(exe)} {args}");
+        transcript.AppendLine(stdout.Result.TrimEnd());
+        if (stderr.Result.Trim().Length > 0) transcript.AppendLine(stderr.Result.TrimEnd());
+        transcript.AppendLine($"(exit code {p.ExitCode})");
+        transcript.AppendLine();
+        Log($"  {Path.GetFileName(exe)} {args} → exit {p.ExitCode}");
+        return stdout.Result;
     }
 
     private static async Task WaitUntil(Func<bool> cond, TimeSpan timeout)
