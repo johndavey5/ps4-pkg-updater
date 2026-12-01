@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:PS4PkgUpdater"
         xmlns:vm="clr-namespace:PS4PkgUpdater.ViewModels"
-        Title="PS4 PKG Updater" Width="1100" Height="770" MinWidth="940" MinHeight="680"
+        Title="PS4 PKG Updater" Width="1100" Height="790" MinWidth="940" MinHeight="680"
         WindowStartupLocation="CenterScreen" Background="{StaticResource Bg}"
         Foreground="{StaticResource TextPrimary}" FontFamily="{StaticResource UiFont}" FontSize="13"
         Icon="Assets/app.ico" AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver"
@@ -47,13 +47,13 @@
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="16" />
-          <RowDefinition Height="*" MinHeight="190" />
+          <RowDefinition Height="*" MinHeight="200" />
           <RowDefinition Height="16" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- 1 · Source -->
-        <Border Style="{StaticResource Card}">
+        <Border Style="{StaticResource Card}" Padding="18,14,18,16">
           <StackPanel>
             <TextBlock Style="{StaticResource H2}" Text="1 · SOURCE" Margin="0,0,0,10" />
             <Grid>
@@ -110,9 +110,8 @@
             </StackPanel>
 
             <!-- game details -->
-            <Grid Margin="22,18,22,20" Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
+            <Grid Margin="20,16,20,18" Visibility="{Binding HasGame, Converter={StaticResource Vis}}">
               <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
               </Grid.RowDefinitions>
@@ -136,32 +135,20 @@
                 <TextBlock Style="{StaticResource H2}" Text="2 · GAME" />
               </DockPanel>
 
-              <!-- update chips -->
-              <WrapPanel Grid.Row="1" Margin="0,10,0,0" HorizontalAlignment="Right">
-                <Border Style="{StaticResource Chip}" Visibility="{Binding UpdateChipText, Converter={StaticResource Vis}}">
-                  <TextBlock Text="{Binding UpdateChipText}" FontSize="12" />
-                </Border>
-                <Border Style="{StaticResource Chip}" Background="#33F5C542" BorderBrush="#88F5C542" BorderThickness="1"
-                        Visibility="{Binding UpdateAddsPro, Converter={StaticResource Vis}}">
-                  <StackPanel Orientation="Horizontal">
-                    <Path Data="{StaticResource StarIcon}" Fill="#F5C542" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" />
-                    <TextBlock Text="Update includes PS4 Pro enhancements" FontSize="12" FontWeight="SemiBold" Foreground="#F5C542" />
-                  </StackPanel>
-                </Border>
-              </WrapPanel>
 
-              <Grid Grid.Row="2" VerticalAlignment="Bottom">
+
+              <Grid Grid.Row="1" VerticalAlignment="Bottom" Margin="0,10,0,0">
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid VerticalAlignment="Bottom">
-                  <Border CornerRadius="10" Width="150" Height="150" Background="#252B45">
+                  <Border CornerRadius="10" Width="132" Height="132" Background="#252B45">
                     <Border.Effect>
                       <DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.5" />
                     </Border.Effect>
                   </Border>
-                  <Border CornerRadius="10" Width="150" Height="150">
+                  <Border CornerRadius="10" Width="132" Height="132">
                     <Border.Background>
                       <ImageBrush ImageSource="{Binding GameIcon}" Stretch="UniformToFill" />
                     </Border.Background>
@@ -181,7 +168,7 @@
                 </Grid>
 
                 <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Bottom">
-                  <TextBlock Text="{Binding Game.Title}" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" MaxHeight="64" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+                  <TextBlock Text="{Binding Game.Title}" FontSize="21" FontWeight="Bold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
                   <WrapPanel>
                     <Border Style="{StaticResource Chip}" Background="{StaticResource ChipBlue}">
                       <TextBlock Text="{Binding Game.TitleId}" FontWeight="SemiBold" FontSize="12" />
@@ -207,6 +194,18 @@
                       <TextBlock Text="{Binding Game.SystemVersionText, StringFormat=FW {0}}" FontSize="12" />
                     </Border>
                   </WrapPanel>
+<WrapPanel>
+                <Border Style="{StaticResource Chip}" Visibility="{Binding UpdateChipText, Converter={StaticResource Vis}}">
+                  <TextBlock Text="{Binding UpdateChipText}" FontSize="12" />
+                </Border>
+                <Border Style="{StaticResource Chip}" Background="#33F5C542" BorderBrush="#88F5C542" BorderThickness="1"
+                        Visibility="{Binding UpdateAddsPro, Converter={StaticResource Vis}}">
+                  <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource StarIcon}" Fill="#F5C542" Width="12" Height="12" Stretch="Uniform" Margin="0,0,6,0" />
+                    <TextBlock Text="Update includes PS4 Pro enhancements" FontSize="12" FontWeight="SemiBold" Foreground="#F5C542" />
+                  </StackPanel>
+                </Border>
+              </WrapPanel>
                   <TextBlock Style="{StaticResource Muted}" FontSize="12" Text="{Binding ProStatusText}" Margin="0,2,0,4" TextTrimming="CharacterEllipsis" />
                   <TextBlock Style="{StaticResource Muted}" FontSize="12" TextTrimming="CharacterEllipsis">
                     <Run Text="Content ID " /><Run Text="{Binding Game.ContentId, Mode=OneWay}" FontFamily="{StaticResource MonoFont}" Foreground="#C9D3FF" />
@@ -220,7 +219,7 @@
         <!-- 3 · Build -->
         <Border Grid.Row="4" Style="{StaticResource Card}">
           <StackPanel>
-            <DockPanel Margin="0,0,0,12">
+            <DockPanel Margin="0,0,0,10">
               <Border DockPanel.Dock="Right" Style="{StaticResource Chip}" Margin="0" MaxWidth="520" ToolTip="{Binding StatusText}">
                 <StackPanel Orientation="Horizontal">
                   <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0" Fill="{Binding StatusKind, Converter={StaticResource StatusBrush}}" />
@@ -273,9 +272,9 @@
                   <TextBlock Text="{Binding RunButtonText}" />
                 </StackPanel>
               </Button>
-              <Button Grid.Column="1" Margin="10,0,0,0" Height="56" Padding="20,0" Content="Cancel" Command="{Binding CancelCommand}"
+              <Button Grid.Column="1" Margin="10,0,0,0" Height="52" Padding="20,0" Content="Cancel" Command="{Binding CancelCommand}"
                       Visibility="{Binding IsBusy, Converter={StaticResource Vis}}" />
-              <Button Grid.Column="2" Margin="10,0,0,0" Height="56" Padding="18,0" Command="{Binding OpenOutputCommand}"
+              <Button Grid.Column="2" Margin="10,0,0,0" Height="52" Padding="18,0" Command="{Binding OpenOutputCommand}"
                       Visibility="{Binding HasOutput, Converter={StaticResource Vis}}" ToolTip="Show the result in Explorer">
                 <StackPanel Orientation="Horizontal">
                   <Path Data="{StaticResource FolderIcon}" Fill="{StaticResource TextPrimary}" Width="14" Height="14" Stretch="Uniform" Margin="0,0,7,0" />
@@ -285,12 +284,13 @@
             </Grid>
 
             <ProgressBar Margin="0,12,0,0" Value="{Binding Progress, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}" Maximum="100" />
-            <DockPanel Margin="0,8,0,0">
+            <DockPanel Margin="0,8,0,0" Visibility="{Binding ProgressText, Converter={StaticResource Vis}}">
               <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" FontSize="12" Style="{StaticResource Muted}" />
               <TextBlock Text="{Binding ProgressText}" FontSize="12" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
             <TextBlock Text="{Binding CurrentDetail}" FontSize="11" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
-                       FontFamily="{StaticResource MonoFont}" Margin="0,4,0,0" />
+                       FontFamily="{StaticResource MonoFont}" Margin="0,4,0,0"
+                       Visibility="{Binding CurrentDetail, Converter={StaticResource Vis}}" />
           </StackPanel>
         </Border>
       </Grid>

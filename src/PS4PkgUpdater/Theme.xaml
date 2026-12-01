@@ -117,7 +117,7 @@
     <Setter Property="Foreground" Value="White" />
     <Setter Property="FontSize" Value="18" />
     <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Height" Value="56" />
+    <Setter Property="Height" Value="52" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template">
@@ -151,7 +151,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RadioButton">
-          <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="10,8" BorderThickness="1" BorderBrush="Transparent">
+          <Border x:Name="bd" Background="Transparent" CornerRadius="8" Padding="10,7" BorderThickness="1" BorderBrush="Transparent">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <ControlTemplate.Triggers>
@@ -180,7 +180,7 @@
     <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}" />
     <Setter Property="SelectionBrush" Value="{StaticResource Accent}" />
     <Setter Property="FontSize" Value="13" />
-    <Setter Property="Padding" Value="8,7" />
+    <Setter Property="Padding" Value="8,0" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Template">
       <Setter.Value>
