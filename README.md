@@ -18,6 +18,24 @@ A Windows desktop app with a modern dark GUI for PS4 games and updates.
 
 Get **`PS4PkgUpdater.exe`** from the [Releases page](https://github.com/johndavey5/ps4-pkg-updater/releases/latest). It's one self-contained file for Windows 10/11 x64, so you don't need to install .NET.
 
+## Quick start
+
+1. **Download** `PS4PkgUpdater.exe` from [Releases](https://github.com/johndavey5/ps4-pkg-updater/releases/latest) and run it. There's nothing to install.
+2. **Load the game:** drop a game PKG or game dump folder on the window. The app shows the game, checks PlayStation servers for the latest update, and shows **★ PS4 PRO READY** or **STANDARD PS4**.
+3. **Choose the update:** an update PKG or update dump folder, using **PKG…** / **Folder…** next to **Update**, or drop it on the window. To make dumps from fake PKGs, see [ShadPs4Plus-PkgExtractor](#making-game-and-update-dumps-with-shadps4plus-pkgextractor).
+4. **Choose what to make** in **3 · BUILD**: **Merge update → PKG**, **Update dump files** or **Dump → PKG**.
+5. **Click the big button.** The result is checked automatically. **Show output** opens it in Explorer.
+
+## Requirements
+
+| | |
+|---|---|
+| **PC** | Windows 10 or 11, 64-bit. The exe is self-contained, so you don't need to install .NET. |
+| **Disk space** | **Merge update → PKG:** about 2× the game size plus the update size, free on the output drive. **Dump → PKG:** about the size of the game. **Update dump files:** about the size of the update (the backup goes on the same drive as the dump). The app warns when space is low. |
+| **Internet** | Only for the update check and downloading official updates. Merging and building work offline. |
+| **Input files** | Fake PKGs (fPKG) or decrypted dump folders. Retail and official update PKGs can be inspected and downloaded, but they can't be merged (see [What can be merged](#what-can-be-merged)). |
+| **PS4** | A console that accepts fake PKGs, on system software at least the version the game or update needs (shown as *needs FW x.xx*). |
+
 ## Using the app
 
 The window has the same layout as [PS3 Disc to PKG](https://github.com/johndavey5/ps3-disc-to-pkg):
@@ -106,6 +124,54 @@ The extractor also writes the package's own metadata into `sce_sys` (`digests`, 
 Every type of input can be **inspected** and **checked for PS4 Pro support and updates**. Retail packages, including the **official updates downloaded from Sony**, are encrypted with keys that only exist inside the console. This app doesn't include those keys and doesn't try to get around that encryption. To merge a game you own, use dumps from your own console: dump the game and its installed update, then merge the dump folders or fPKGs.
 
 Only use this tool with games you own, and follow the laws where you live.
+
+## Installing the merged PKG on a PS4
+
+1. Copy the merged PKG (`<CONTENT-ID>-A<appver>-V<ver>-merged.pkg`) to a USB drive formatted as **exFAT** (FAT32 can't hold files over 4 GB), or send it over the network with the package installer you normally use.
+2. Install it with the package installer on a console that accepts fake PKGs. If an older version of the game is installed, uninstall it first or install over it, depending on your installer.
+3. Check that it worked:
+   * The game's **Information** screen shows the **update's version** (for example 01.11).
+   * The game starts normally.
+   * If the update added PS4 Pro support, the game runs in Pro mode on a PS4 Pro.
+4. The console must be on at least the system software shown as **needs FW x.xx**. On an older console the game won't start.
+
+Before you copy it, check that the status chip says **verified ✔**. If it says the verification found problems, see [Troubleshooting](#troubleshooting--faq) below.
+
+## Troubleshooting / FAQ
+
+| Message or problem | What it means / what to do |
+|---|---|
+| **"The update PKG is retail-encrypted"** / **Retail (encrypted)** chip | Official updates from Sony and retail PKGs are encrypted with console keys, which this app doesn't have. Use a fake PKG of the update, or a decrypted dump folder of it. |
+| **"Title IDs do not match"** | The update is for a different region or version of the game (for example CUSA00552 US vs CUSA00556 EU). Updates only work with the same Title ID. |
+| **"That is an update (patch), not a game"** | You loaded the update as the game. Load the base game first (PKG or `CUSAxxxxx` dump), then the update. |
+| **"No PS4 dump was found in …"** | Pick the folder that contains `sce_sys` (for example `CUSA00552` or `CUSA00552-patch`). The app also accepts the folder above it, the `sce_sys` folder, or `param.sfo`. |
+| **"The output folder is inside the game dump folder"** | Choose an output folder outside the game and update dumps, so the app never writes into its own inputs. |
+| **"Playgo Chunk hash file was not allocated enough space"** | Fixed in **v1.5.2**. Update the app. |
+| **"Unsigned PFS images probably shouldn't have noncontiguous blocks"** | Fixed in **v1.5.3**. PKGs made with the official tools are now read correctly. Update the app. |
+| **Verification found problems** | Something in the result doesn't match: a file, `param.sfo`, the keystone or a digest. Don't install it. Check that the inputs aren't damaged (re-copy or re-extract them), that there's enough free disk space, and build again. |
+| **⚠ "eboot.bin is a decrypted ELF"** | The dump's executable isn't fake-signed (it isn't SELF/fSELF), so it won't start on a console. Use a dump that contains fSELF files. |
+| **"Needs PS4 system software x.xx or newer"** | Information about what the game needs: the update's firmware requirement carries over to the merged game. |
+| **STANDARD PS4 badge** | Neither the game nor its latest update supports PS4 Pro enhanced mode. With no badge at all, updates haven't been checked yet; click **Check for updates**. |
+| **"Could not reach the update server"** | No internet, or a firewall blocked `*.playstation.net`. Merging still works offline. |
+| **Low disk space warning** | Free up space on the output drive (see [Requirements](#requirements)), or pick another output folder. |
+| **How do I undo "Update dump files"?** | Copy the files from `<game folder>.backup-before-A<ver>` (next to the dump) back over the game dump. Files the update added can be deleted by hand. |
+| **The game doesn't start on the PS4** | Check that the build said **verified ✔**, that the console's system software is new enough, and that the console accepts fake PKGs. Then try the game PKG without the update. If that doesn't start either, the problem is the original game, not the merge. |
+
+## Changelog
+
+| Version | Changes |
+|---|---|
+| **v1.6.0** | Grey **STANDARD PS4** badge for games without PS4 Pro enhancements, and an "Update has no PS4 Pro enhancements" chip. |
+| **v1.5.3** | PKGs made with the official tools can be read ("noncontiguous blocks" fix). Large folders are read correctly. Fixed a read past the end of a file. |
+| **v1.5.2** | Fixed "Playgo Chunk hash file was not allocated enough space" when building PKGs (mostly big games). |
+| **v1.5.1** | **Update dump files** updates the game dump folder safely and never deletes or damages game files. It keeps a backup of replaced files, handles read-only files, checks that no game file went missing, and has a *write an updated copy instead* option. |
+| **v1.5.0** | Compressed files in PKGs are extracted decompressed (merged games could break before). Every build is verified automatically: digests, keys, `param.sfo`, keystone, signed executables, and every file's SHA-256. |
+| **v1.4.0** | New design matching PS3 Disc to PKG, with recent sources, background art, three build modes, and progress with speed and time left. Advanced options: Content ID, update check, PS4 Pro check, update dumps in place, save icon. |
+| **v1.3.0** | **Dump → PKG**: build a PKG from a game dump folder without an update. |
+| **v1.2.0** | **Update dump files**: apply an update to a game dump folder without building a PKG. |
+| **v1.1.1** | Easier merging with dump folders: folders are found automatically, dropped updates go to the update slot, and the app explains why a merge can't run. |
+| **v1.1.0** | Game and update **dump folders**, screenshots of every feature, and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). |
+| **v1.0.0** | First release. Reads PS4 PKGs, detects PS4 Pro support, checks and downloads updates from PlayStation servers, and merges updates into fake PKGs. |
 
 ## How it works
 
