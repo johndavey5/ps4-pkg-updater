@@ -12,7 +12,7 @@ namespace ScreenshotTool;
 /// <summary>Creates small, clearly-labelled demo packages / dump folders for the screenshots.</summary>
 internal static class DemoContent
 {
-    public static string ContentIdFor(string titleId) => $"UP0000-{titleId}_00-PS4PKGUPDATERDEMO";
+    public static string ContentIdFor(string titleId) => $"UP0000-{titleId}_00-PKGUPDATERDEMO00";
 
     public static void WriteFolder(string dir, string titleId, string title, string category, string appVer,
         int attribute, Dictionary<string, long> randomFiles, Color c1, Color c2)
