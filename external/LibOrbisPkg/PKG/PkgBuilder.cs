@@ -427,13 +427,22 @@ namespace LibOrbisPkg.PKG
         }
         if(entry == pkg.ChunkSha)
         {
-          // Estimate size of PKG without the ChunkSHA
-          long pkgSize = Align(
-            (long)pkg.Header.body_offset + pkg.Entries.Sum(x => Align(x.Length, 16)),
-            0x80000) + pfsSize;
-          // Add the size of the chunk SHAs, plus an extra 16 bytes for good measure
-          pkgSize += ((pkgSize + 16) / 0x10000) * 4;
-          e.DataSize = (uint)(pkgSize / 0x10000L) * 4;
+          // PS4PkgUpdater fix: the original estimate left out the ChunkSHA's own size and counted the
+          // Metas table before it was filled, so when the body ended just before a 0x80000 boundary the
+          // final package was 0x80000 bigger than estimated and the build failed with "Playgo Chunk hash
+          // file was not allocated enough space". Size it exactly: all other entries at their final
+          // size, plus the ChunkSHA itself, aligned like the real layout, iterated until it is stable.
+          long others = pkg.Entries.Where(x => x != pkg.ChunkSha)
+            .Sum(x => Align(x == pkg.Metas ? (long)pkg.Entries.Count * 32 : x.Length, 16));
+          long shaSize = 0;
+          for (int pass = 0; pass < 16; pass++)
+          {
+            long body = Align((long)pkg.Header.body_offset + others + Align(shaSize, 16), 0x80000);
+            long needed = 4 * ((body + pfsSize) / 0x10000);
+            if (needed == shaSize) break;
+            shaSize = Math.Max(shaSize, needed);
+          }
+          e.DataSize = (uint)shaSize;
         }
 
         dataOffset = Align(dataOffset + e.DataSize, 16);
