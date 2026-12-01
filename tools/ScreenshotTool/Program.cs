@@ -206,7 +206,12 @@ public static class Program
         using (var dc = dv.RenderOpen())
         {
             dc.DrawRectangle(_win.Background, null, new Rect(0, 0, width, height));
-            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top },
+            dc.DrawRectangle(new VisualBrush(root)
+                {
+                    Stretch = Stretch.Fill,
+                    ViewboxUnits = BrushMappingMode.Absolute,
+                    Viewbox = new Rect(0, 0, root.ActualWidth, root.ActualHeight),
+                },
                 null, new Rect(m.Left, m.Top, root.ActualWidth, root.ActualHeight));
         }
         const double scale = 2.0;

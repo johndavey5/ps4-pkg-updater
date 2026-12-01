@@ -119,7 +119,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ProgressBar">
-          <Grid x:Name="TemplateRoot">
+          <Grid x:Name="TemplateRoot" ClipToBounds="True">
             <Border CornerRadius="4" Background="{TemplateBinding Background}" />
             <Border x:Name="PART_Track" CornerRadius="4" />
             <Border x:Name="PART_Indicator" CornerRadius="4" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" />
