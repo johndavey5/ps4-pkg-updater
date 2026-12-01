@@ -10,6 +10,7 @@ This page explains what happens inside the app at each step: what a PS4 PKG cont
 - [6. Merging an update into a game](#6-merging-an-update-into-a-game)
 - [6b. Updating dump files only (no PKG)](#6b-updating-dump-files-only-no-pkg)
 - [6c. Building a PKG from a dump folder (no update)](#6c-building-a-pkg-from-a-dump-folder-no-update)
+- [6e. Verification: will the game still run?](#6e-verification-will-the-game-still-run)
 - [7. Which inputs can be merged](#7-which-inputs-can-be-merged)
 - [8. Code map](#8-code-map)
 - [9. How the screenshots are made](#9-how-the-screenshots-are-made)
@@ -196,6 +197,28 @@ The dump folder isn't changed.
 | **Save the game icon next to the output** | Saves `icon0.png` as `<output name>.png` next to the PKG or folder. |
 
 Settings are saved in `%AppData%\PS4PkgUpdater\settings.json`.
+
+## 6e. Verification: will the game still run?
+
+Nothing short of starting the game on a PS4 can prove it runs. What the app can do is make sure the package is built correctly and catch the problems that usually stop merged games from installing or booting. After every build it re-opens the result and checks it (`PkgVerifier`; **Verify the output after building** in Advanced options, on by default):
+
+| Check | Why it matters |
+|---|---|
+| All package **digests and signatures** are valid | A damaged or badly built PKG won't install |
+| It **decrypts with the fake-PKG keys** | Consoles that accept fake PKGs use these keys |
+| `param.sfo`: `CATEGORY` = `gd`, `CONTENT_ID` and `TITLE_ID` match the package, `APP_VER` = the update's version | A merged game left as `gp` (patch), or with mismatched IDs, doesn't show up or start |
+| `sce_sys/keystone` matches the package passcode | A wrong keystone stops the game from starting |
+| `eboot.bin` and the modules (`.prx`/`.sprx`) are **SELF / fSELF** files | A plain decrypted ELF won't run until it's fake-signed |
+| **Every file** is in the package with the right size and the same **SHA-256** as the game-with-update files it was built from | Missing, truncated or corrupt files crash games |
+| Required **system software** version | The update's firmware requirement carries over. An older console can't start the game |
+
+For **Update dump files**, the app checks that every file from the update is in the dump with the same SHA-256, and also checks `param.sfo` and the executables.
+
+The result appears in the status chip ("verified ✔", "verified with warnings" or "verification found problems"), in the activity log (one line per check) and in the completion message.
+
+**Compressed files.** PS4 packages can store individual files PFSC-compressed. The app always extracts the real, decompressed contents (`PfsFiles`). LibOrbisPkg's own `File.Save()` doesn't decompress by default, so an extractor that relies on it would put compressed blobs into the merged game.
+
+**Testing on your console:** install the merged PKG. The game should show the update's version in its information screen and start normally. If the update added PS4 Pro support, the Pro mode is active on a PS4 Pro.
 
 ## 7. Which inputs can be merged
 

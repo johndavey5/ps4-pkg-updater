@@ -40,7 +40,8 @@ public class VerifyTests : IDisposable
         Assert.Contains(r.Passed, p => p.Contains("APP_VER 01.05"));
         Assert.Contains(r.Passed, p => p.Contains("eboot.bin is a signed SELF"));
         Assert.Contains(r.Passed, p => p.Contains("modules"));
-        Assert.Contains(r.Warnings, w => w.Contains("system software 5.05"));
+        Assert.Contains(r.Passed, w => w.Contains("system software 5.05"));
+        Assert.Empty(r.Warnings);
         Assert.True(r.FilesChecked >= 4);
     }
 

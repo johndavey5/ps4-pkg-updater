@@ -207,7 +207,7 @@ public static class PkgVerifier
         if (r.Problems.Count == before) r.Passed.Add($"param.sfo is valid: game (gd), {titleId}, APP_VER {appVer}.");
         var sys = (uint)PkgInspector.Int(sfo, "SYSTEM_VER");
         if (sys != 0)
-            r.Warnings.Add($"Needs PS4 system software {PkgInfo.FormatSystemVersion(sys)} or newer. On an older console the game won't start (it would need backporting).");
+            r.Passed.Add($"Needs PS4 system software {PkgInfo.FormatSystemVersion(sys)} or newer — on an older console the game won't start.");
     }
 
     /// <summary>eboot.bin and the game's modules must be signed SELF / fake-signed fSELF files to run on a console.</summary>
