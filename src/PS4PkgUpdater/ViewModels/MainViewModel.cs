@@ -28,7 +28,8 @@ public sealed class MainViewModel : ObservableObject
         BrowseUpdateCommand = new RelayCommand(async () => { if (PickPkg("Select the update (patch) PKG") is { } p) await LoadUpdatePkgAsync(p); }, () => Game != null && !IsBusy);
         BrowseUpdateFolderCommand = new RelayCommand(async () => { if (PickFolder("Select a decrypted update dump folder (contains sce_sys)") is { } p) await LoadUpdatePkgAsync(p); }, () => Game != null && !IsBusy);
         BrowseOutputCommand = new RelayCommand(() => { BrowseOutput(); return Task.CompletedTask; }, () => !IsBusy);
-        MergeCommand = new RelayCommand(MergeAsync, () => CanMergeCleanly && !IsBusy);
+        // Enabled whenever both inputs are chosen; if they can't be merged, clicking explains why.
+        MergeCommand = new RelayCommand(MergeAsync, () => Game != null && UpdatePkg != null && !IsBusy);
         CancelCommand = new RelayCommand(() => { _cts?.Cancel(); return Task.CompletedTask; }, () => IsBusy);
         OpenOutputCommand = new RelayCommand(() => { OpenFolder(LastOutputFile ?? OutputFolder); return Task.CompletedTask; });
         ClearCommand = new RelayCommand(() => { Reset(); return Task.CompletedTask; }, () => !IsBusy);
@@ -71,7 +72,7 @@ public sealed class MainViewModel : ObservableObject
     public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
 
     private PkgInfo? _updatePkg;
-    public PkgInfo? UpdatePkg { get => _updatePkg; private set { if (Set(ref _updatePkg, value)) { OnPropertyChanged(nameof(UpdatePkgPath)); OnPropertyChanged(nameof(MergeHint)); UpdateProStatus(); } } }
+    public PkgInfo? UpdatePkg { get => _updatePkg; private set { if (Set(ref _updatePkg, value)) { OnPropertyChanged(nameof(UpdatePkgPath)); OnPropertyChanged(nameof(MergeHint)); OnPropertyChanged(nameof(HasMergeProblem)); OnPropertyChanged(nameof(CanMergeCleanly)); UpdateProStatus(); } } }
     public string UpdatePkgPath => UpdatePkg == null ? "No update selected" : $"{UpdatePkg.FilePath}   ({UpdatePkg.SourceKind}, v{UpdatePkg.AppVersion})";
 
     public string MergeHint
@@ -86,6 +87,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
     public bool CanMergeCleanly => Game != null && UpdatePkg != null && PkgMerger.Validate(Game, UpdatePkg) == null;
+    public bool HasMergeProblem => Game != null && UpdatePkg != null && !CanMergeCleanly;
 
     private string _outputFolder = "";
     public string OutputFolder { get => _outputFolder; set { if (Set(ref _outputFolder, value)) { _settings.OutputFolder = value; _settings.Save(); } } }
@@ -120,27 +122,42 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<string> LogLines { get; } = new();
 
     // ---------- Actions ----------
-    public async Task LoadGameAsync(string path)
+    /// <summary>
+    /// Loads a dropped / opened PKG or dump folder. Updates are routed to the update slot automatically
+    /// when a game is already loaded; games replace the current game.
+    /// </summary>
+    public async Task LoadAnyAsync(string path)
     {
-        Reset();
-        await RunAsync("Reading PKG…", indeterminate: true, async ct =>
+        PkgInfo? info = null;
+        await RunAsync("Reading…", indeterminate: true, async ct => info = await Task.Run(() => PkgInspector.Inspect(path), ct));
+        if (info == null) return;
+        if (info.IsPatch && Game != null)
         {
-            var info = await Task.Run(() => PkgInspector.Inspect(path), ct);
-            if (info.IsPatch)
-            {
-                // The user dropped an update instead of a game — be helpful.
-                Log($"{Path.GetFileName(path)} is an update PKG (v{info.AppVersion}). Load the base game first, then select this as the update.");
-                ShowMessage("Update detected",
-                    "That is an update (patch), not a game. Please load the base game first; you can then select this as the update to merge.",
-                    MessageBoxImage.Information);
-                return;
-            }
-            Game = info;
-            GameIcon = ToImage(info.Icon);
-            Log($"Loaded {info.Title} [{info.TitleId}] v{info.AppVersion} ({Describe(info)}).");
-            Log(info.IsPs4ProEnhanced ? "✔ Game param.sfo has the PS4 Pro (NEO) flag." : "Game param.sfo has no PS4 Pro flag; checking updates…");
-        });
-        if (Game != null) await CheckUpdatesAsync();
+            await RunAsync("Reading update…", indeterminate: true, ct => SetUpdateAsync(info));
+            return;
+        }
+        await LoadGameAsync(info);
+    }
+
+    public Task LoadGameAsync(string path) => LoadAnyAsync(path);
+
+    private async Task LoadGameAsync(PkgInfo info)
+    {
+        if (info.IsPatch)
+        {
+            Log($"{Path.GetFileName(info.FilePath)} is an update (v{info.AppVersion}). Load the base game first, then select this as the update.");
+            ShowMessage("Update detected",
+                "That is an update (patch), not a game. Please load the base game first (PKG or dump folder, e.g. CUSAxxxxx-app); " +
+                "then drop this update onto the window or select it with the update PKG… / Folder… buttons.",
+                MessageBoxImage.Information);
+            return;
+        }
+        Reset();
+        Game = info;
+        GameIcon = ToImage(info.Icon);
+        Log($"Loaded {info.Title} [{info.TitleId}] v{info.AppVersion} ({Describe(info)}) from {info.FilePath}.");
+        Log(info.IsPs4ProEnhanced ? "✔ Game param.sfo has the PS4 Pro (NEO) flag." : "Game param.sfo has no PS4 Pro flag; checking updates…");
+        await CheckUpdatesAsync();
     }
 
     public async Task CheckUpdatesAsync()
@@ -205,11 +222,16 @@ public sealed class MainViewModel : ObservableObject
     private async Task LoadUpdatePkgCoreAsync(string path, CancellationToken ct)
     {
         var info = await Task.Run(() => PkgInspector.Inspect(path), ct);
+        await SetUpdateAsync(info);
+    }
+
+    private Task SetUpdateAsync(PkgInfo info)
+    {
         UpdatePkg = info;
-        if (!info.IsPatch && info.IsApplication)
-            Log($"⚠ {Path.GetFileName(path)} is a game, not an update.");
-        Log($"Update: {info.Title} [{info.TitleId}] v{info.AppVersion}, {Describe(info)}{(info.IsPs4ProEnhanced ? ", PS4 Pro enhanced" : "")}.");
+        Log($"Update: {info.Title} [{info.TitleId}] v{info.AppVersion}, {Describe(info)}{(info.IsPs4ProEnhanced ? ", PS4 Pro enhanced" : "")} — {info.FilePath}");
         if (Game != null && PkgMerger.Validate(Game, info) is { } problem) Log("⚠ " + problem);
+        else if (Game != null) Log("✔ Ready to merge.");
+        return Task.CompletedTask;
     }
 
     public async Task MergeAsync()
@@ -267,6 +289,7 @@ public sealed class MainViewModel : ObservableObject
             _cts = null;
             OnPropertyChanged(nameof(MergeHint));
             OnPropertyChanged(nameof(CanMergeCleanly));
+            OnPropertyChanged(nameof(HasMergeProblem));
         }
     }
 

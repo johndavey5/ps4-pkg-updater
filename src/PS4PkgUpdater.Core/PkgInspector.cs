@@ -20,7 +20,8 @@ public static class PkgInspector
     /// <summary>Inspects a PKG file or a decrypted dump folder.</summary>
     public static PkgInfo Inspect(string path)
     {
-        if (Directory.Exists(path)) return InspectFolder(path);
+        if (Directory.Exists(path) || Path.GetFileName(path).Equals("param.sfo", StringComparison.OrdinalIgnoreCase))
+            return InspectFolder(path);
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         CheckMagic(fs);
         fs.Position = 0;
@@ -53,11 +54,10 @@ public static class PkgInspector
     /// Reads a decrypted game/patch dump folder, i.e. a folder that contains sce_sys/param.sfo next to the
     /// game files (eboot.bin, ...). This is what PS4 dumpers produce from a game installed from your own disc.
     /// </summary>
-    public static PkgInfo InspectFolder(string dir)
+    public static PkgInfo InspectFolder(string path)
     {
+        var dir = ResolveDumpRoot(path);
         var sfoPath = Path.Combine(dir, "sce_sys", "param.sfo");
-        if (!File.Exists(sfoPath))
-            throw new PkgFormatException("This folder is not a PS4 game dump: sce_sys\\param.sfo was not found.");
         ParamSfo sfo;
         using (var f = File.OpenRead(sfoPath)) sfo = ParamSfo.FromStream(f);
         var contentId = Str(sfo, "CONTENT_ID");
@@ -76,6 +76,43 @@ public static class PkgInspector
             Attributes = (SfoAttributes)(uint)Int(sfo, "ATTRIBUTE"),
             Icon = File.Exists(icon) ? File.ReadAllBytes(icon) : null,
             IsFolder = true,
+        };
+    }
+
+    /// <summary>
+    /// Finds the root of a dump (the folder that contains sce_sys\\param.sfo). Accepts the root itself, its
+    /// sce_sys folder, the param.sfo file, or a parent folder up to two levels above the dump.
+    /// </summary>
+    public static string ResolveDumpRoot(string path)
+    {
+        path = Path.GetFullPath(path.TrimEnd('\\', '/'));
+        if (File.Exists(path) && Path.GetFileName(path).Equals("param.sfo", StringComparison.OrdinalIgnoreCase))
+            path = Path.GetDirectoryName(path)!;
+        if (Path.GetFileName(path).Equals("sce_sys", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(path, "param.sfo")))
+            path = Path.GetDirectoryName(path)!;
+        if (File.Exists(Path.Combine(path, "sce_sys", "param.sfo"))) return path;
+
+        var found = new List<string>();
+        void Search(string d, int depth)
+        {
+            IEnumerable<string> subs;
+            try { subs = Directory.EnumerateDirectories(d).ToList(); } catch { return; }
+            foreach (var sub in subs)
+            {
+                if (File.Exists(Path.Combine(sub, "sce_sys", "param.sfo"))) found.Add(sub);
+                else if (depth > 1) Search(sub, depth - 1);
+            }
+        }
+        if (Directory.Exists(path)) Search(path, 2);
+
+        return found.Count switch
+        {
+            1 => found[0],
+            0 => throw new PkgFormatException(
+                $"No PS4 dump was found in \"{path}\". Select the dump folder that contains the \"sce_sys\" folder " +
+                "(for example CUSA00552-app for the game or CUSA00552-patch for the update)."),
+            _ => throw new PkgFormatException(
+                "This folder contains several dumps. Please select one of them:\n" + string.Join("\n", found.Select(f => "  • " + f))),
         };
     }
 

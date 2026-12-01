@@ -49,7 +49,7 @@ public partial class MainWindow : Window
     private async void OnDrop(object sender, DragEventArgs e)
     {
         if (_vm.IsBusy || GetPkg(e) is not { } path) return;
-        await _vm.LoadGameAsync(path);
+        await _vm.LoadAnyAsync(path);
     }
 
     private void OnDropZoneClick(object sender, MouseButtonEventArgs e)
@@ -59,7 +59,7 @@ public partial class MainWindow : Window
 
     private static string? GetPkg(DragEventArgs e) =>
         e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files &&
-        (files[0].EndsWith(".pkg", StringComparison.OrdinalIgnoreCase) || System.IO.Directory.Exists(files[0])) ? files[0] : null;
+        (files[0].EndsWith(".pkg", StringComparison.OrdinalIgnoreCase) || files[0].EndsWith("param.sfo", StringComparison.OrdinalIgnoreCase) || System.IO.Directory.Exists(files[0])) ? files[0] : null;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

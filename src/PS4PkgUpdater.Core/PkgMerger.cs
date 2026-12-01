@@ -33,10 +33,17 @@ public sealed class PkgMerger
     /// <summary>Checks that the two packages can be merged. Returns null when OK, otherwise a reason.</summary>
     public static string? Validate(PkgInfo game, PkgInfo update)
     {
-        if (!game.IsApplication) return $"The base package is not a game/application (category '{game.Category}').";
-        if (!update.IsPatch) return $"The update package is not a game patch (category '{update.Category}').";
+        if (!game.IsApplication)
+            return game.IsPatch
+                ? "The game slot contains an update. Load the base game (e.g. the CUSAxxxxx-app dump) as the game."
+                : $"The game is not a game/application (param.sfo CATEGORY is '{game.Category}', expected 'gd').";
+        if (!update.IsPatch)
+            return update.IsApplication
+                ? "The selected update is a game, not an update. Select the update dump (usually named CUSAxxxxx-patch) or update PKG."
+                : $"The selected update is not a game patch (param.sfo CATEGORY is '{update.Category}', expected 'gp').";
         if (!string.Equals(game.TitleId, update.TitleId, StringComparison.OrdinalIgnoreCase))
-            return $"Title IDs do not match: game is {game.TitleId}, update is {update.TitleId}.";
+            return $"Title IDs do not match: the game is {game.TitleId} but the update is for {update.TitleId}. " +
+                   "Updates only work with the same region/version of the game.";
         if (game.IsRetailPkg) return "The game PKG is retail-encrypted (Sony console keys). Use a fake PKG or a decrypted dump folder of the game instead.";
         if (update.IsRetailPkg) return "The update PKG is retail-encrypted (official updates from Sony's servers are). Use a fake PKG or a decrypted dump folder of the update instead.";
         return null;

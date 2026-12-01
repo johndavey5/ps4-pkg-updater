@@ -220,7 +220,20 @@
                 <Button Style="{StaticResource GhostButton}" Content="Open folder" Command="{Binding OpenOutputCommand}" Margin="0,0,8,0" />
                 <Button Style="{StaticResource PrimaryButton}" Content="⚙  Merge &amp; build PKG" Command="{Binding MergeCommand}" />
               </StackPanel>
-              <TextBlock Text="{Binding MergeHint}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Margin="0,0,12,0" />
+              <TextBlock Text="{Binding MergeHint}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Margin="0,0,12,0">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding HasMergeProblem}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource Warning}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding CanMergeCleanly}" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource Success}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
             </DockPanel>
           </StackPanel>
         </Border>

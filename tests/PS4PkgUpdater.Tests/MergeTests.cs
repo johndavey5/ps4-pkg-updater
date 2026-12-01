@@ -139,9 +139,47 @@ public class MergeTests : IDisposable
     }
 
     [Fact]
+    public void InspectFolder_FindsDumpRootFromParentSceSysOrParamSfo()
+    {
+        var parent = Path.Combine(_dir, "My Dumps");
+        Directory.CreateDirectory(parent);
+        var dump = TestPkgFactory.BuildFolder(parent, "gp", "01.02", 0, new() { ["eboot.bin"] = Bytes("x") });
+
+        foreach (var pick in new[] { dump, parent, _dir, Path.Combine(dump, "sce_sys"), Path.Combine(dump, "sce_sys", "param.sfo"), dump + "\\" })
+        {
+            var info = PkgInspector.Inspect(pick.Replace('\\', Path.DirectorySeparatorChar));
+            Assert.True(info.IsFolder);
+            Assert.Equal(Path.GetFullPath(dump), info.FilePath);
+            Assert.True(info.IsPatch);
+        }
+    }
+
+    [Fact]
+    public void InspectFolder_AsksToChooseWhenSeveralDumps()
+    {
+        TestPkgFactory.BuildFolder(_dir, "gd", "01.00", 0, new() { ["eboot.bin"] = Bytes("a") });
+        TestPkgFactory.BuildFolder(_dir, "gp", "01.02", 0, new() { ["eboot.bin"] = Bytes("b") });
+        var ex = Assert.Throws<PkgFormatException>(() => PkgInspector.Inspect(_dir));
+        Assert.Contains("several dumps", ex.Message);
+    }
+
+    [Fact]
+    public void Validate_ExplainsSwappedInputs()
+    {
+        var game = new PkgInfo { FilePath = "a", ContentId = "x", TitleId = "CUSA00001", Category = "gd", IsFolder = true };
+        var patch = new PkgInfo { FilePath = "b", ContentId = "x", TitleId = "CUSA00001", Category = "gp", IsFolder = true };
+        Assert.Null(PkgMerger.Validate(game, patch));
+        Assert.Contains("is a game, not an update", PkgMerger.Validate(game, game));
+        Assert.Contains("contains an update", PkgMerger.Validate(patch, patch));
+    }
+
+    [Fact]
     public void InspectFolder_RejectsNonDumpFolder()
     {
-        Assert.Throws<PkgFormatException>(() => PkgInspector.Inspect(_dir));
+        var empty = Path.Combine(_dir, "empty");
+        Directory.CreateDirectory(empty);
+        var ex = Assert.Throws<PkgFormatException>(() => PkgInspector.Inspect(empty));
+        Assert.Contains("sce_sys", ex.Message);
     }
 
     [Fact]
