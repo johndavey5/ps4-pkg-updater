@@ -10,7 +10,7 @@ A Windows desktop app with a modern dark GUI for PS4 `.pkg` files. It can:
 
 ## Download
 
-Get `PS4PkgUpdater.exe` from the [Releases](https://github.com/johndavey5/ps4-pkg-updater/releases) page. It is one self-contained file, so you don't need to install .NET. It needs Windows 10 or 11, x64.
+Get `PS4PkgUpdater.exe` from the [Releases](https://github.com/johndavey5/ps4-pkg-updater/releases) page. You can also open the latest successful [Build run](https://github.com/johndavey5/ps4-pkg-updater/actions/workflows/build.yml) and download the `PS4PkgUpdater-win-x64` artifact. It is one self-contained file, so you don't need to install .NET. It needs Windows 10 or 11, x64.
 
 ## How to use
 
