@@ -108,6 +108,42 @@ public class MergeTests : IDisposable
         Assert.Contains("retail", ex.Message);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Merge_SupportsDecryptedDumpFolders(bool gameIsFolder, bool updateIsFolder)
+    {
+        var baseFiles = new Dictionary<string, byte[]> { ["eboot.bin"] = Bytes("disc eboot", 100), ["data/a.bin"] = Bytes("a") };
+        var patchFiles = new Dictionary<string, byte[]> { ["eboot.bin"] = Bytes("patched eboot", 100), ["data/b.bin"] = Bytes("b") };
+        var game = gameIsFolder
+            ? TestPkgFactory.BuildFolder(_dir, "gd", "01.00", 0, baseFiles)
+            : TestPkgFactory.Build(_dir, "gd", "01.00", 0, baseFiles);
+        var patch = updateIsFolder
+            ? TestPkgFactory.BuildFolder(_dir, "gp", "01.02", (int)SfoAttributes.SupportsNeoMode, patchFiles)
+            : TestPkgFactory.Build(_dir, "gp", "01.02", (int)SfoAttributes.SupportsNeoMode, patchFiles);
+
+        var g = PkgInspector.Inspect(game);
+        Assert.Equal(gameIsFolder, g.IsFolder);
+        Assert.True(g.IsReadable);
+        Assert.Equal("TEST00001", g.TitleId);
+
+        var result = await new PkgMerger().MergeAsync(game, patch, Path.Combine(_dir, "out"));
+        var merged = PkgInspector.Inspect(result);
+        Assert.Equal("01.02", merged.AppVersion);
+        Assert.True(merged.IsPs4ProEnhanced);
+        var files = ReadAllFiles(result);
+        Assert.Equal(Bytes("patched eboot", 100), files["eboot.bin"]);
+        Assert.Equal(Bytes("a"), files["data/a.bin"]);
+        Assert.Equal(Bytes("b"), files["data/b.bin"]);
+    }
+
+    [Fact]
+    public void InspectFolder_RejectsNonDumpFolder()
+    {
+        Assert.Throws<PkgFormatException>(() => PkgInspector.Inspect(_dir));
+    }
+
     [Fact]
     public void Validate_RejectsMismatchedTitles()
     {

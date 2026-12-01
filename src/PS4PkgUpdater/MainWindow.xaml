@@ -32,6 +32,8 @@
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button Style="{StaticResource GhostButton}" Content="Clear" Command="{Binding ClearCommand}" Margin="0,0,8,0" />
+        <Button Content="Open dump folder…" Command="{Binding BrowseGameFolderCommand}" Margin="0,0,8,0"
+                ToolTip="A decrypted game folder dumped from your own PS4 (e.g. from a disc), containing sce_sys\param.sfo" />
         <Button Style="{StaticResource PrimaryButton}" Content="Open game PKG…" Command="{Binding BrowseGameCommand}" />
       </StackPanel>
     </DockPanel>
@@ -57,7 +59,8 @@
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Margin="20" />
               </Border>
               <TextBlock Text="Drop a PS4 game PKG here" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,4" />
-              <TextBlock Style="{StaticResource Muted}" Text="or click to browse" HorizontalAlignment="Center" />
+              <TextBlock Style="{StaticResource Muted}" Text="or a decrypted game dump folder" HorizontalAlignment="Center" />
+              <TextBlock Style="{StaticResource Muted}" Text="click to browse" HorizontalAlignment="Center" Margin="0,8,0,0" FontSize="11" />
             </StackPanel>
           </Border>
 
@@ -94,13 +97,13 @@
                 <Border Style="{StaticResource Badge}">
                   <TextBlock FontSize="11" Text="{Binding Game.AppVersion, StringFormat=v{0}}" />
                 </Border>
-                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsFakePkg, Converter={StaticResource Vis}}"
-                        ToolTip="Fake PKG — can be merged">
-                  <TextBlock FontSize="11" Text="fPKG" Foreground="{StaticResource Success}" />
+                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsReadable, Converter={StaticResource Vis}}"
+                        ToolTip="Readable (fake PKG or decrypted dump) — can be merged">
+                  <TextBlock FontSize="11" Text="{Binding Game.SourceKind}" Foreground="{StaticResource Success}" />
                 </Border>
-                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsFakePkg, Converter={StaticResource Vis}, ConverterParameter=invert}"
-                        ToolTip="Retail-encrypted PKG — metadata can be read, but it cannot be merged">
-                  <TextBlock FontSize="11" Text="Retail" Foreground="{StaticResource Warning}" />
+                <Border Style="{StaticResource Badge}" Visibility="{Binding Game.IsRetailPkg, Converter={StaticResource Vis}}"
+                        ToolTip="Retail-encrypted PKG — metadata can be read, but the game data cannot be merged">
+                  <TextBlock FontSize="11" Text="Retail (encrypted)" Foreground="{StaticResource Warning}" />
                 </Border>
                 <Border Style="{StaticResource Badge}">
                   <TextBlock FontSize="11" Text="{Binding Game.CategoryDescription}" />
@@ -195,17 +198,20 @@
               <Grid.RowDefinitions>
                 <RowDefinition /><RowDefinition Height="10" /><RowDefinition />
               </Grid.RowDefinitions>
-              <TextBlock Style="{StaticResource Label}" Text="Update PKG" VerticalAlignment="Center" />
+              <TextBlock Style="{StaticResource Label}" Text="Update" VerticalAlignment="Center" />
               <Border Grid.Column="1" Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
                 <TextBlock Text="{Binding UpdatePkgPath}" TextTrimming="CharacterEllipsis" ToolTip="{Binding UpdatePkgPath}" FontSize="12" />
               </Border>
-              <Button Grid.Column="2" Content="Browse…" Command="{Binding BrowseUpdateCommand}" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Content="PKG…" Command="{Binding BrowseUpdateCommand}" Margin="0,0,6,0" ToolTip="Select an update PKG" />
+                <Button Content="Folder…" Command="{Binding BrowseUpdateFolderCommand}" ToolTip="Select a decrypted update dump folder" />
+              </StackPanel>
 
               <TextBlock Grid.Row="2" Style="{StaticResource Label}" Text="Output folder" VerticalAlignment="Center" />
               <Border Grid.Row="2" Grid.Column="1" Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
                 <TextBlock Text="{Binding OutputFolder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputFolder}" FontSize="12" />
               </Border>
-              <Button Grid.Row="2" Grid.Column="2" Content="Change…" Command="{Binding BrowseOutputCommand}" />
+              <Button Grid.Row="2" Grid.Column="2" Content="Change…" Command="{Binding BrowseOutputCommand}" HorizontalAlignment="Stretch" />
             </Grid>
 
             <DockPanel Margin="0,16,0,0">

@@ -9,9 +9,24 @@ internal static class TestPkgFactory
 {
     public const string ContentId = "UP0000-TEST00001_00-PS4PKGUPDATER000";
 
+    /// <summary>Creates a decrypted "dump folder" (sce_sys + files) like a PS4 dumper produces.</summary>
+    public static string BuildFolder(string dir, string category, string appVer, int attribute, Dictionary<string, byte[]> files)
+    {
+        var src = Path.Combine(dir, $"dump-{category}{appVer}");
+        WriteSource(src, category, appVer, attribute, files);
+        File.WriteAllBytes(Path.Combine(src, "sce_sys", "playgo-chunk.dat"), [1, 2, 3]); // must be ignored
+        return src;
+    }
+
     public static string Build(string dir, string category, string appVer, int attribute, Dictionary<string, byte[]> files)
     {
         var src = Path.Combine(dir, "src-" + category + appVer);
+        WriteSource(src, category, appVer, attribute, files);
+        return BuildFromFolder(src, Path.Combine(dir, $"{category}-{appVer}.pkg"));
+    }
+
+    private static void WriteSource(string src, string category, string appVer, int attribute, Dictionary<string, byte[]> files)
+    {
         Directory.CreateDirectory(Path.Combine(src, "sce_sys"));
         var sfo = new ParamSfo
         {
@@ -40,7 +55,10 @@ internal static class TestPkgFactory
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
             File.WriteAllBytes(p, data);
         }
+    }
 
+    public static string BuildFromFolder(string src, string outPath)
+    {
         var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
         project.volume.Package.ContentId = ContentId;
         foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
@@ -51,7 +69,6 @@ internal static class TestPkgFactory
             for (var i = 0; i < parts.Length - 1; i++) parent = project.AddDir(parent, parts[i]);
             project.files.Items.Add(new Gp4File { OrigPath = rel, TargetPath = rel });
         }
-        var outPath = Path.Combine(dir, $"{category}-{appVer}.pkg");
         new PkgBuilder(PkgProperties.FromGp4(project, src)).Write(outPath, _ => { });
         return outPath;
     }

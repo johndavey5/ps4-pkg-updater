@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Drives the real PS4 PKG Updater window through every feature and saves PNG screenshots.
+    Used by .github/workflows/screenshots.yml to produce docs/screenshots. Windows only.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\PS4PkgUpdater\PS4PkgUpdater.csproj" />
+    <ProjectReference Include="..\..\src\PS4PkgUpdater.Core\PS4PkgUpdater.Core.csproj" />
+    <ProjectReference Include="..\..\external\LibOrbisPkg\LibOrbisPkg.csproj" />
+  </ItemGroup>
+</Project>

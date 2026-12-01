@@ -1,0 +1,212 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using PS4PkgUpdater;
+using PS4PkgUpdater.Core;
+using PS4PkgUpdater.ViewModels;
+
+namespace ScreenshotTool;
+
+/// <summary>
+/// Runs the real app window through its features and saves screenshots:
+///   ScreenshotTool.exe &lt;output-dir&gt; [TITLEID ...]
+/// The game/update content is a small generated demo (clearly labelled "Demo Game"); the update
+/// information, PS4 Pro probe and download come live from Sony's update server for a real title ID.
+/// </summary>
+public static class Program
+{
+    private static readonly string[] DefaultCandidates =
+    [
+        "CUSA00552", // The Last of Us Remastered (US)
+        "CUSA00341", // Uncharted 4 (US)
+        "CUSA00004", // inFAMOUS Second Son (US)
+        "CUSA02299", // Marvel's Spider-Man (US)
+        "CUSA07408", // God of War (US)
+        "CUSA00900", // Bloodborne (US)
+    ];
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/PS4PkgUpdater;component/Theme.xaml"),
+        });
+        var exit = 0;
+        app.Startup += async (_, _) =>
+        {
+            try { await RunAsync(args); }
+            catch (Exception ex) { Console.Error.WriteLine(ex); Log("FATAL: " + ex); exit = 1; }
+            finally { File.WriteAllText(Path.Combine(_out, "screenshots-log.txt"), _log.ToString()); app.Shutdown(exit); }
+        };
+        app.Run();
+        return exit;
+    }
+
+    private static string _out = "screenshots";
+    private static readonly StringBuilder _log = new();
+    private static MainWindow _win = null!;
+
+    private static void Log(string s)
+    {
+        Console.WriteLine(s);
+        _log.AppendLine(s);
+    }
+
+    private static async Task RunAsync(string[] args)
+    {
+        _out = Path.GetFullPath(args.Length > 0 ? args[0] : "screenshots");
+        Directory.CreateDirectory(_out);
+        var candidates = args.Length > 1 ? args[1..] : DefaultCandidates;
+        var work = Path.Combine(Path.GetTempPath(), "ps4pkg-shots-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(work);
+
+        // 1. Pick a real title whose latest update (ideally) enables PS4 Pro mode.
+        string titleId = candidates[0];
+        UpdatePackage? latest = null;
+        using (var client = new PsnUpdateClient())
+        {
+            foreach (var id in candidates)
+            {
+                try
+                {
+                    var info = await client.GetUpdatesAsync(id);
+                    if (info.Latest is not { } l) { Log($"{id}: no updates"); continue; }
+                    await client.ProbeAsync(l);
+                    Log($"{id}: '{info.Title}' latest v{l.Version} {Format.Bytes(l.Size)} pro={l.AddsPs4ProSupport}");
+                    if (latest == null || (l.AddsPs4ProSupport == true && latest.AddsPs4ProSupport != true)) { titleId = id; latest = l; }
+                    if (l.AddsPs4ProSupport == true) break;
+                }
+                catch (Exception ex) { Log($"{id}: {ex.Message}"); }
+            }
+        }
+        Log($"Using title ID {titleId} for the demo (latest update v{latest?.Version ?? "?"}).");
+        var patchVer = latest?.Version ?? "01.05";
+
+        // 2. Generate demo content: a base game (dump folder + fPKG) and an update (dump folder + fPKG).
+        var baseDir = Path.Combine(work, $"{titleId}-app");
+        DemoContent.WriteFolder(baseDir, titleId, "Demo Game", "gd", "01.00", 0, new()
+        {
+            ["eboot.bin"] = 16 << 20,
+            ["sce_module/libc.prx"] = 2 << 20,
+            ["data/level1.pak"] = 160 << 20,
+            ["data/level2.pak"] = 160 << 20,
+        }, Color.FromRgb(0x00, 0x70, 0xD1), Color.FromRgb(0x10, 0x1C, 0x3A));
+        var patchDir = Path.Combine(work, $"{titleId}-patch");
+        DemoContent.WriteFolder(patchDir, titleId, "Demo Game", "gp", patchVer, (int)SfoAttributes.SupportsNeoMode, new()
+        {
+            ["eboot.bin"] = 17 << 20,
+            ["data/level1.pak"] = 120 << 20,
+            ["data/pro/textures_4k.pak"] = 90 << 20,
+        }, Color.FromRgb(0xE0, 0x8A, 0x1E), Color.FromRgb(0x3A, 0x1C, 0x10));
+        var basePkg = DemoContent.BuildPkg(baseDir, Path.Combine(work, $"{DemoContent.ContentIdFor(titleId)}-A0100.pkg"));
+        var patchPkg = DemoContent.BuildPkg(patchDir, Path.Combine(work, $"{DemoContent.ContentIdFor(titleId)}-A{patchVer.Replace(".", "")}-patch.pkg"));
+        Log("Demo content generated.");
+
+        // 3. Show the real window.
+        MainViewModel vm = null!;
+        vm = new MainViewModel { ShowMessage = (t, m, _) => vm.Log($"[dialog] {t}: {m.Replace("\n", " ")}") };
+        vm.OutputFolder = Path.Combine(work, "output");
+        _win = new MainWindow(vm, processCommandLine: false)
+        {
+            Width = 1280, Height = 860, WindowStartupLocation = WindowStartupLocation.Manual, Left = 0, Top = 0,
+        };
+        _win.Show();
+        await Settle();
+        await Shot("01-start");
+
+        // 4. Load the game PKG -> metadata, live update check, PS4 Pro probe.
+        await vm.LoadGameAsync(basePkg);
+        await Settle();
+        await Shot("02-game-loaded-update-check");
+
+        // 5. Download the official update from Sony (cancelled after a few seconds).
+        if (vm.LatestUpdate != null)
+        {
+            var dl = vm.DownloadAsync();
+            await WaitUntil(() => vm.Progress > 0.3 || !vm.IsBusy, TimeSpan.FromSeconds(40));
+            await Task.Delay(1500);
+            await Shot("03-downloading-official-update");
+            vm.Cancel();
+            await dl;
+
+            // The partially downloaded official update already contains its header: load it to show the
+            // retail-encryption check.
+            var partial = Path.Combine(vm.OutputFolder, "Updates", vm.LatestUpdate.SuggestedFileName);
+            if (File.Exists(partial))
+            {
+                await vm.LoadUpdatePkgAsync(partial);
+                await Settle();
+                if (vm.UpdatePkg != null) await Shot("04-official-update-is-retail-encrypted");
+                try { File.Delete(partial); File.Delete(partial + ".progress"); } catch { }
+            }
+        }
+
+        // 6. Select a readable update (fPKG) -> ready to merge.
+        await vm.LoadUpdatePkgAsync(patchPkg);
+        await Settle();
+        await Shot("05-ready-to-merge");
+
+        // 7. Merge.
+        var merge = vm.MergeAsync();
+        await WaitUntil(() => vm.Progress is > 12 and < 90 || !vm.IsBusy, TimeSpan.FromMinutes(5));
+        await Shot("06-merging");
+        await merge;
+        await Settle();
+        await Shot("07-merge-complete");
+
+        // 8. Open the merged PKG: now v{patch} with PS4 Pro support built in.
+        if (vm.LastOutputFile is { } merged)
+        {
+            Log("Merged: " + merged + " " + Format.Bytes(new FileInfo(merged).Length));
+            await vm.LoadGameAsync(merged);
+            await Settle();
+            await Shot("08-merged-pkg-loaded");
+        }
+
+        // 9. Decrypted dump folders (e.g. a disc game dumped from your own PS4).
+        await vm.LoadGameAsync(baseDir);
+        await vm.LoadUpdatePkgAsync(patchDir);
+        await Settle();
+        await Shot("09-dump-folders");
+
+        _win.Close();
+        try { Directory.Delete(work, true); } catch { }
+    }
+
+    private static async Task WaitUntil(Func<bool> cond, TimeSpan timeout)
+    {
+        var end = DateTime.UtcNow + timeout;
+        while (!cond() && DateTime.UtcNow < end) await Task.Delay(50);
+    }
+
+    private static async Task Settle()
+    {
+        await Task.Delay(600);
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        _win.UpdateLayout();
+    }
+
+    private static async Task Shot(string name)
+    {
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var root = (Panel)_win.Content;
+        root.Background ??= _win.Background;
+        root.UpdateLayout();
+        const double scale = 2.0;
+        var w = (int)Math.Ceiling(root.ActualWidth * scale);
+        var h = (int)Math.Ceiling(root.ActualHeight * scale);
+        var bmp = new RenderTargetBitmap(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        bmp.Render(root);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        var path = Path.Combine(_out, name + ".png");
+        using (var f = File.Create(path)) enc.Save(f);
+        Log($"Saved {name}.png ({w}x{h})");
+    }
+}

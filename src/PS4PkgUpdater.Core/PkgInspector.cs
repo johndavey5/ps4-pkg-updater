@@ -17,8 +17,10 @@ public static class PkgInspector
     public const uint PkgMagic = 0x7F434E54; // "\x7FCNT"
     public const string ZeroPasscode = "00000000000000000000000000000000";
 
+    /// <summary>Inspects a PKG file or a decrypted dump folder.</summary>
     public static PkgInfo Inspect(string path)
     {
+        if (Directory.Exists(path)) return InspectFolder(path);
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         CheckMagic(fs);
         fs.Position = 0;
@@ -44,6 +46,36 @@ public static class PkgInspector
             Attributes = (SfoAttributes)(uint)Int(sfo, "ATTRIBUTE"),
             Icon = ReadIcon(fs, pkg),
             IsFakePkg = CanDecrypt(path),
+        };
+    }
+
+    /// <summary>
+    /// Reads a decrypted game/patch dump folder, i.e. a folder that contains sce_sys/param.sfo next to the
+    /// game files (eboot.bin, ...). This is what PS4 dumpers produce from a game installed from your own disc.
+    /// </summary>
+    public static PkgInfo InspectFolder(string dir)
+    {
+        var sfoPath = Path.Combine(dir, "sce_sys", "param.sfo");
+        if (!File.Exists(sfoPath))
+            throw new PkgFormatException("This folder is not a PS4 game dump: sce_sys\\param.sfo was not found.");
+        ParamSfo sfo;
+        using (var f = File.OpenRead(sfoPath)) sfo = ParamSfo.FromStream(f);
+        var contentId = Str(sfo, "CONTENT_ID");
+        var icon = Path.Combine(dir, "sce_sys", "icon0.png");
+        return new PkgInfo
+        {
+            FilePath = dir,
+            FileSize = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length),
+            ContentId = contentId,
+            TitleId = TitleIdFrom(contentId, Str(sfo, "TITLE_ID")),
+            Title = Str(sfo, "TITLE"),
+            Category = Str(sfo, "CATEGORY"),
+            AppVersion = Str(sfo, "APP_VER"),
+            Version = Str(sfo, "VERSION"),
+            SystemVersion = (uint)Int(sfo, "SYSTEM_VER"),
+            Attributes = (SfoAttributes)(uint)Int(sfo, "ATTRIBUTE"),
+            Icon = File.Exists(icon) ? File.ReadAllBytes(icon) : null,
+            IsFolder = true,
         };
     }
 

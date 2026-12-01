@@ -18,6 +18,15 @@ public sealed class PkgInfo
     /// <summary>True when the PFS image can be decrypted with the publicly known fake-PKG keys.</summary>
     public bool IsFakePkg { get; init; }
 
+    /// <summary>True when this is an already-decrypted dump folder (sce_sys/param.sfo + game files).</summary>
+    public bool IsFolder { get; init; }
+
+    /// <summary>True when the app can read the game files (fake PKG or decrypted dump folder).</summary>
+    public bool IsReadable => IsFakePkg || IsFolder;
+    public bool IsRetailPkg => !IsFakePkg && !IsFolder;
+
+    public string SourceKind => IsFolder ? "Dump folder" : IsFakePkg ? "fPKG" : "Retail";
+
     public bool IsPs4ProEnhanced => Attributes.HasFlag(SfoAttributes.SupportsNeoMode);
     public bool IsApplication => Category == "gd";
     public bool IsPatch => Category is "gp";

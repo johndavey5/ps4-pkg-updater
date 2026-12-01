@@ -9,10 +9,15 @@ namespace PS4PkgUpdater;
 
 public partial class MainWindow : Window
 {
-    private readonly MainViewModel _vm = new();
+    private readonly MainViewModel _vm;
 
-    public MainWindow()
+    public MainWindow() : this(new MainViewModel(), processCommandLine: true) { }
+
+    public MainViewModel ViewModel => _vm;
+
+    public MainWindow(MainViewModel vm, bool processCommandLine)
     {
+        _vm = vm;
         InitializeComponent();
         DataContext = _vm;
         _vm.LogLines.CollectionChanged += (_, e) =>
@@ -21,11 +26,11 @@ public partial class MainWindow : Window
                 LogList.ScrollIntoView(LogList.Items[^1]);
         };
         SourceInitialized += (_, _) => EnableDarkTitleBar();
-        Loaded += async (_, _) =>
+        if (processCommandLine) Loaded += async (_, _) =>
         {
             // Allow "PS4PkgUpdater.exe game.pkg" and drag-onto-exe.
             var args = Environment.GetCommandLineArgs();
-            if (args.Length > 1 && System.IO.File.Exists(args[1])) await _vm.LoadGameAsync(args[1]);
+            if (args.Length > 1 && (System.IO.File.Exists(args[1]) || System.IO.Directory.Exists(args[1]))) await _vm.LoadGameAsync(args[1]);
         };
     }
 
@@ -48,7 +53,7 @@ public partial class MainWindow : Window
 
     private static string? GetPkg(DragEventArgs e) =>
         e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files &&
-        files[0].EndsWith(".pkg", StringComparison.OrdinalIgnoreCase) ? files[0] : null;
+        (files[0].EndsWith(".pkg", StringComparison.OrdinalIgnoreCase) || System.IO.Directory.Exists(files[0])) ? files[0] : null;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
