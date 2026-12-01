@@ -223,6 +223,6 @@ public static class Program
         enc.Frames.Add(BitmapFrame.Create(bmp));
         var path = Path.Combine(_out, name + ".png");
         using (var f = File.Create(path)) enc.Save(f);
-        Log($"Saved {name}.png ({w}x{h})");
+        Log($"Saved {name}.png ({w}x{h}, window {_win.ActualWidth}x{_win.ActualHeight})");
     }
 }
