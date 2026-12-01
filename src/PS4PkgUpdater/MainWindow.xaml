@@ -191,13 +191,13 @@
         <!-- Merge card -->
         <Border Grid.Row="2" Style="{StaticResource Card}">
           <StackPanel>
-            <TextBlock Style="{StaticResource SectionTitle}" Text="2 · Merge update into game PKG" />
+            <TextBlock Style="{StaticResource SectionTitle}" Text="2 · Merge update into game" />
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="110" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Grid.RowDefinitions>
-                <RowDefinition /><RowDefinition Height="10" /><RowDefinition />
+                <RowDefinition /><RowDefinition Height="10" /><RowDefinition /><RowDefinition Height="12" /><RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
               <TextBlock Style="{StaticResource Label}" Text="Update" VerticalAlignment="Center" />
               <Border Grid.Column="1" Background="{StaticResource Surface2}" CornerRadius="8" Padding="10,8" Margin="0,0,8,0">
@@ -213,12 +213,25 @@
                 <TextBlock Text="{Binding OutputFolder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding OutputFolder}" FontSize="12" />
               </Border>
               <Button Grid.Row="2" Grid.Column="2" Content="Change…" Command="{Binding BrowseOutputCommand}" HorizontalAlignment="Stretch" />
+
+              <TextBlock Grid.Row="4" Style="{StaticResource Label}" Text="Create" VerticalAlignment="Top" Margin="0,2,16,0" />
+              <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2">
+                <WrapPanel>
+                  <RadioButton GroupName="OutputMode" Content="New merged PKG" IsChecked="{Binding OutputPkg}" Margin="0,0,24,4"
+                               ToolTip="Build a single fake PKG of the game with the update applied" />
+                  <RadioButton GroupName="OutputMode" Content="Updated dump files only (no PKG)" IsChecked="{Binding OutputDumpFolder}" Margin="0,0,0,4"
+                               ToolTip="Apply the update to the game's dump files and keep them as a folder — no PKG is built" />
+                </WrapPanel>
+                <CheckBox Content="Update the game dump itself (no copy — saves disk space)" IsChecked="{Binding UpdateInPlace}" Margin="22,4,0,0"
+                          Visibility="{Binding OutputDumpFolder, Converter={StaticResource Vis}}"
+                          ToolTip="Overwrite the files in the game dump folder instead of writing a new folder to the output folder. Only for game dump folders." />
+              </StackPanel>
             </Grid>
 
             <DockPanel Margin="0,16,0,0">
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Style="{StaticResource GhostButton}" Content="Open folder" Command="{Binding OpenOutputCommand}" Margin="0,0,8,0" />
-                <Button Style="{StaticResource PrimaryButton}" Content="⚙  Merge &amp; build PKG" Command="{Binding MergeCommand}" />
+                <Button Style="{StaticResource PrimaryButton}" Content="{Binding MergeButtonText}" Command="{Binding MergeCommand}" />
               </StackPanel>
               <TextBlock Text="{Binding MergeHint}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Margin="0,0,12,0">
                 <TextBlock.Style>

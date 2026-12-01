@@ -109,8 +109,73 @@ public sealed class PkgMerger
 
     private sealed record ExtractResult(DateTime Timestamp);
 
+    /// <summary>
+    /// Applies an update to a game and writes the result as a decrypted dump folder instead of a PKG.
+    /// With <paramref name="inPlace"/> the game dump folder itself is updated (the game must be a dump folder);
+    /// otherwise a new folder "&lt;TITLEID&gt;-app-A&lt;appver&gt;-updated" is created in <paramref name="outputDirectory"/>.
+    /// The update's files replace / add to the game's; the game's keystone and PlayGo/licence files are kept;
+    /// param.sfo comes from the update with CATEGORY set back to "gd".
+    /// </summary>
+    public async Task<string> UpdateDumpAsync(string gamePath, string updatePath, string outputDirectory, bool inPlace,
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+    {
+        var game = PkgInspector.Inspect(gamePath);
+        var update = PkgInspector.Inspect(updatePath);
+        if (Validate(game, update) is { } problem) throw new MergeException(problem);
+        if (inPlace && !game.IsFolder) throw new MergeException("Updating in place needs the game to be a dump folder.");
+
+        string target;
+        if (inPlace) target = game.FilePath;
+        else
+        {
+            Directory.CreateDirectory(outputDirectory);
+            var name = $"{game.TitleId}-app-A{update.AppVersion.Replace(".", "")}-updated";
+            target = Path.Combine(outputDirectory, name);
+            for (var i = 2; Directory.Exists(target); i++) target = Path.Combine(outputDirectory, $"{name} ({i})");
+        }
+
+        try
+        {
+            await Task.Run(() =>
+            {
+                double start = 0;
+                if (!inPlace)
+                {
+                    progress?.Report(new("Copying game", 0, Path.GetFileName(game.FilePath)));
+                    Extract(game, target, _ => false, f => progress?.Report(new("Copying game", f * 0.6)), ct);
+                    start = 0.6;
+                }
+                progress?.Report(new("Applying update", start, Path.GetFileName(update.FilePath)));
+                Extract(update, target, IsUpdateOnlySysFile, f => progress?.Report(new("Applying update", start + f * (0.99 - start))), ct);
+                FixParamSfo(Path.Combine(target, "sce_sys", "param.sfo"), stripPubToolInfo: false);
+                progress?.Report(new("Done", 1, target));
+            }, ct).ConfigureAwait(false);
+            return target;
+        }
+        catch (Exception ex) when (ex is not (MergeException or OperationCanceledException))
+        {
+            throw new MergeException($"Updating the dump failed: {ex.Message}", ex);
+        }
+        catch (OperationCanceledException) when (!inPlace)
+        {
+            try { Directory.Delete(target, recursive: true); } catch { /* best effort */ }
+            throw;
+        }
+    }
+
     private static ExtractResult Extract(PkgInfo source, string dir, Action<double> onProgress, CancellationToken ct) =>
-        source.IsFolder ? CopyFolder(source.FilePath, dir, onProgress, ct) : ExtractPkg(source.FilePath, dir, onProgress, ct);
+        Extract(source, dir, IsGeneratedSysFile, onProgress, ct);
+
+    private static ExtractResult Extract(PkgInfo source, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct) =>
+        source.IsFolder ? CopyFolder(source.FilePath, dir, skip, onProgress, ct) : ExtractPkg(source.FilePath, dir, skip, onProgress, ct);
+
+    /// <summary>Package-level metadata (PlayGo, license, ...) that the PKG builder regenerates.</summary>
+    private static bool IsGeneratedSysFile(string rel) =>
+        rel.StartsWith("sce_sys/", StringComparison.OrdinalIgnoreCase) && GeneratedSysNames.Contains(rel[8..]);
+
+    /// <summary>Files of an update that must not replace the game's own copy in a dump folder.</summary>
+    private static bool IsUpdateOnlySysFile(string rel) =>
+        IsGeneratedSysFile(rel) || rel.Equals("sce_sys/keystone", StringComparison.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> GeneratedSysNames = GeneratedEntries
         .Where(EntryNames.IdToName.ContainsKey)
@@ -118,7 +183,7 @@ public sealed class PkgMerger
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Copies a decrypted dump folder into dir, overwriting existing files.</summary>
-    private static ExtractResult CopyFolder(string source, string dir, Action<double> onProgress, CancellationToken ct)
+    private static ExtractResult CopyFolder(string source, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
     {
         var files = Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories).ToList();
         long total = Math.Max(1, files.Sum(f => new FileInfo(f).Length)), done = 0;
@@ -126,8 +191,7 @@ public sealed class PkgMerger
         {
             ct.ThrowIfCancellationRequested();
             var rel = Path.GetRelativePath(source, file).Replace('\\', '/');
-            // Package-level metadata (PlayGo, license, ...) is regenerated by the PKG builder.
-            if (rel.StartsWith("sce_sys/", StringComparison.OrdinalIgnoreCase) && GeneratedSysNames.Contains(rel[8..])) continue;
+            if (skip(rel)) continue;
             var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Copy(file, target, overwrite: true);
@@ -138,7 +202,7 @@ public sealed class PkgMerger
     }
 
     /// <summary>Extracts sce_sys entries and all PFS files of a PKG into dir, overwriting existing files.</summary>
-    private static ExtractResult ExtractPkg(string pkgPath, string dir, Action<double> onProgress, CancellationToken ct)
+    private static ExtractResult ExtractPkg(string pkgPath, string dir, Func<string, bool> skip, Action<double> onProgress, CancellationToken ct)
     {
         using var mmf = MemoryMappedFile.CreateFromFile(pkgPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
         Pkg pkg;
@@ -151,7 +215,7 @@ public sealed class PkgMerger
         Directory.CreateDirectory(sysDir);
         foreach (var meta in pkg.Metas.Metas)
         {
-            if (GeneratedEntries.Contains(meta.id) || !EntryNames.IdToName.TryGetValue(meta.id, out var name)) continue;
+            if (GeneratedEntries.Contains(meta.id) || !EntryNames.IdToName.TryGetValue(meta.id, out var name) || skip("sce_sys/" + name)) continue;
             byte[] data;
             using (var view = mmf.CreateViewStream(meta.DataOffset, meta.Encrypted ? (meta.DataSize + 15) & ~15u : meta.DataSize, MemoryMappedFileAccess.Read))
             {
@@ -183,6 +247,7 @@ public sealed class PkgMerger
         {
             ct.ThrowIfCancellationRequested();
             var rel = f.FullName.StartsWith("/uroot/") ? f.FullName[7..] : f.FullName.TrimStart('/');
+            if (skip(rel)) { done += f.size; continue; }
             var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             f.Save(target);
@@ -193,7 +258,7 @@ public sealed class PkgMerger
     }
 
     /// <summary>Turns the patch's param.sfo into a game param.sfo. Returns the GP4 creation date.</summary>
-    private static string? FixParamSfo(string path)
+    private static string? FixParamSfo(string path, bool stripPubToolInfo = true)
     {
         if (!File.Exists(path)) throw new MergeException("Merged content has no param.sfo.");
         ParamSfo sfo;
@@ -212,8 +277,11 @@ public sealed class PkgMerger
             if (d != "") date = d + t;
         }
         sfo["CATEGORY"] = new Utf8Value("CATEGORY", "gd", 4);
-        sfo["PUBTOOLINFO"] = null;
-        sfo["PUBTOOLVER"] = null;
+        if (stripPubToolInfo)
+        {
+            sfo["PUBTOOLINFO"] = null;
+            sfo["PUBTOOLVER"] = null;
+        }
         using (var f = File.Create(path)) sfo.Write(f);
         return date;
     }

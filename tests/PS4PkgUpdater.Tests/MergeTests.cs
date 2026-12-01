@@ -173,6 +173,70 @@ public class MergeTests : IDisposable
         Assert.Contains("contains an update", PkgMerger.Validate(patch, patch));
     }
 
+    [Theory]
+    [InlineData(false, false)] // game folder + update folder -> new folder
+    [InlineData(false, true)]  // game folder + update fPKG   -> new folder
+    [InlineData(true, false)]  // game folder + update folder -> in place
+    [InlineData(true, true)]   // game folder + update fPKG   -> in place
+    public async Task UpdateDump_AppliesUpdateToDumpFolder(bool inPlace, bool updateIsPkg)
+    {
+        var game = TestPkgFactory.BuildFolder(_dir, "gd", "01.00", 0, new()
+        {
+            ["eboot.bin"] = Bytes("disc eboot", 50),
+            ["data/keep.bin"] = Bytes("keep"),
+            ["sce_sys/keystone"] = Bytes("GAME KEYSTONE"),
+        });
+        var patchFiles = new Dictionary<string, byte[]>
+        {
+            ["eboot.bin"] = Bytes("patched eboot", 50),
+            ["data/new.bin"] = Bytes("new"),
+            ["sce_sys/changeinfo/changeinfo.xml"] = Bytes("<changeinfo/>"),
+        };
+        string update;
+        if (updateIsPkg) update = TestPkgFactory.Build(_dir, "gp", "01.02", (int)SfoAttributes.SupportsNeoMode, patchFiles);
+        else
+        {
+            patchFiles["sce_sys/keystone"] = Bytes("PATCH KEYSTONE");
+            update = TestPkgFactory.BuildFolder(_dir, "gp", "01.02", (int)SfoAttributes.SupportsNeoMode, patchFiles);
+            File.WriteAllBytes(Path.Combine(update, "sce_sys", "playgo-chunk.dat"), Bytes("PATCH PLAYGO"));
+        }
+        var gamePlaygo = File.ReadAllBytes(Path.Combine(game, "sce_sys", "playgo-chunk.dat"));
+
+        var outDir = Path.Combine(_dir, "out");
+        var result = await new PkgMerger().UpdateDumpAsync(game, update, outDir, inPlace);
+
+        if (inPlace) Assert.Equal(Path.GetFullPath(game), result);
+        else
+        {
+            Assert.StartsWith(outDir, result);
+            Assert.Equal(Bytes("disc eboot", 50), File.ReadAllBytes(Path.Combine(game, "eboot.bin"))); // original untouched
+        }
+        Assert.Equal(Bytes("patched eboot", 50), File.ReadAllBytes(Path.Combine(result, "eboot.bin")));
+        Assert.Equal(Bytes("keep"), File.ReadAllBytes(Path.Combine(result, "data", "keep.bin")));
+        Assert.Equal(Bytes("new"), File.ReadAllBytes(Path.Combine(result, "data", "new.bin")));
+        Assert.True(File.Exists(Path.Combine(result, "sce_sys", "changeinfo", "changeinfo.xml")));
+        Assert.Equal(Bytes("GAME KEYSTONE"), File.ReadAllBytes(Path.Combine(result, "sce_sys", "keystone")));
+        Assert.Equal(gamePlaygo, File.ReadAllBytes(Path.Combine(result, "sce_sys", "playgo-chunk.dat")));
+
+        var info = PkgInspector.Inspect(result);
+        Assert.True(info.IsFolder);
+        Assert.True(info.IsApplication);
+        Assert.Equal("01.02", info.AppVersion);
+        Assert.True(info.IsPs4ProEnhanced);
+    }
+
+    [Fact]
+    public async Task UpdateDump_FromFakePkgGame_WritesNewFolder()
+    {
+        var game = TestPkgFactory.Build(_dir, "gd", "01.00", 0, new() { ["eboot.bin"] = Bytes("a", 10) });
+        var update = TestPkgFactory.BuildFolder(_dir, "gp", "01.02", 0, new() { ["data/x.bin"] = Bytes("x") });
+        var result = await new PkgMerger().UpdateDumpAsync(game, update, Path.Combine(_dir, "out"), inPlace: false);
+        Assert.Equal(Bytes("a", 10), File.ReadAllBytes(Path.Combine(result, "eboot.bin")));
+        Assert.Equal(Bytes("x"), File.ReadAllBytes(Path.Combine(result, "data", "x.bin")));
+        Assert.Equal("01.02", PkgInspector.Inspect(result).AppVersion);
+        await Assert.ThrowsAsync<MergeException>(() => new PkgMerger().UpdateDumpAsync(game, update, _dir, inPlace: true));
+    }
+
     [Fact]
     public void InspectFolder_RejectsNonDumpFolder()
     {

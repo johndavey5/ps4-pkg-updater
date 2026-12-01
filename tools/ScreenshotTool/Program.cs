@@ -110,7 +110,11 @@ public static class Program
 
         // 3. Show the real window.
         MainViewModel vm = null!;
-        vm = new MainViewModel { ShowMessage = (t, m, _) => vm.Log($"[dialog] {t}: {m.Replace("\n", " ")}") };
+        vm = new MainViewModel
+        {
+            ShowMessage = (t, m, _) => vm.Log($"[dialog] {t}: {m.Replace("\n", " ")}"),
+            Confirm = (_, _) => true,
+        };
         vm.OutputFolder = Path.Combine(work, "output");
         _win = new MainWindow(vm, processCommandLine: false)
         {
@@ -171,6 +175,20 @@ public static class Program
         await vm.LoadUpdatePkgAsync(patchDir);
         await Settle();
         await Shot("09-dump-folders");
+
+        // 10. "Updated dump files only" option: apply the update to the dump folder without building a PKG.
+        vm.OutputDumpFolder = true;
+        await Settle();
+        await Shot("10-update-dump-files-option");
+        await vm.MergeAsync();
+        await Settle();
+        await Shot("11-dump-files-updated");
+        if (vm.LastOutputFile is { } updatedDump)
+        {
+            var info = PkgInspector.Inspect(updatedDump);
+            Log($"Updated dump: {updatedDump} v{info.AppVersion} pro={info.IsPs4ProEnhanced} cat={info.Category}");
+        }
+        vm.OutputDumpFolder = false;
 
         _win.Close();
         try { Directory.Delete(work, true); } catch { }

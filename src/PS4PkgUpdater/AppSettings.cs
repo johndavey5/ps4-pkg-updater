@@ -7,6 +7,8 @@ public sealed class AppSettings
 {
     public string? OutputFolder { get; set; }
     public string? DownloadFolder { get; set; }
+    /// <summary>True = write an updated dump folder instead of building a PKG.</summary>
+    public bool DumpFolderOutput { get; set; }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PS4PkgUpdater", "settings.json");

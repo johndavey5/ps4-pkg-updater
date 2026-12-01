@@ -81,12 +81,52 @@ public sealed class MainViewModel : ObservableObject
         {
             if (Game == null) return "Load a game first.";
             if (UpdatePkg == null) return "Download the latest update, or browse for an update PKG / dump folder.";
-            return PkgMerger.Validate(Game, UpdatePkg) is { } problem
-                ? "⚠ " + problem
-                : $"Ready: {Game.TitleId} v{Game.AppVersion} + update v{UpdatePkg.AppVersion} → merged v{UpdatePkg.AppVersion}";
+            if (PkgMerger.Validate(Game, UpdatePkg) is { } problem) return "⚠ " + problem;
+            if (OutputDumpFolder && UpdateInPlace && !Game.IsFolder)
+                return "⚠ \"Update the game dump itself\" needs the game to be a dump folder.";
+            var result = !OutputDumpFolder ? $"merged PKG v{UpdatePkg.AppVersion}"
+                : UpdateInPlace ? $"game dump folder updated in place to v{UpdatePkg.AppVersion}"
+                : $"new dump folder v{UpdatePkg.AppVersion}";
+            return $"Ready: {Game.TitleId} v{Game.AppVersion} + update v{UpdatePkg.AppVersion} → {result}";
         }
     }
-    public bool CanMergeCleanly => Game != null && UpdatePkg != null && PkgMerger.Validate(Game, UpdatePkg) == null;
+    public bool CanMergeCleanly => Game != null && UpdatePkg != null && PkgMerger.Validate(Game, UpdatePkg) == null
+        && !(OutputDumpFolder && UpdateInPlace && !Game.IsFolder);
+
+    // ---------- Output mode ----------
+    /// <summary>False = build a merged PKG; true = only update the dump files (no PKG is built).</summary>
+    public bool OutputDumpFolder
+    {
+        get => _settings.DumpFolderOutput;
+        set
+        {
+            if (_settings.DumpFolderOutput == value) return;
+            _settings.DumpFolderOutput = value;
+            _settings.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OutputPkg));
+            RefreshMergeState();
+        }
+    }
+    public bool OutputPkg { get => !OutputDumpFolder; set => OutputDumpFolder = !value; }
+
+    private bool _updateInPlace;
+    /// <summary>Dump-folder mode: write the update straight into the game dump folder instead of a copy.</summary>
+    public bool UpdateInPlace { get => _updateInPlace; set { if (Set(ref _updateInPlace, value)) RefreshMergeState(); } }
+
+    public string MergeButtonText => OutputDumpFolder ? "⚙  Update dump files" : "⚙  Merge & build PKG";
+
+    private void RefreshMergeState()
+    {
+        OnPropertyChanged(nameof(MergeHint));
+        OnPropertyChanged(nameof(CanMergeCleanly));
+        OnPropertyChanged(nameof(HasMergeProblem));
+        OnPropertyChanged(nameof(MergeButtonText));
+    }
+
+    /// <summary>Asks a yes/no question (title, text). Replaceable for automation.</summary>
+    public Func<string, string, bool> Confirm { get; set; } = (title, text) =>
+        MessageBox.Show(Application.Current.MainWindow, text, title, MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     public bool HasMergeProblem => Game != null && UpdatePkg != null && !CanMergeCleanly;
 
     private string _outputFolder = "";
@@ -242,19 +282,63 @@ public sealed class MainViewModel : ObservableObject
             ShowMessage("Cannot merge", problem, MessageBoxImage.Warning);
             return;
         }
+        if (OutputDumpFolder)
+        {
+            await UpdateDumpAsync(Game, UpdatePkg);
+            return;
+        }
         var need = (Game.FileSize + UpdatePkg.FileSize) * 2;
         await RunAsync("Merging…", indeterminate: false, async ct =>
         {
-            Directory.CreateDirectory(OutputFolder);
-            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(OutputFolder))!).AvailableFreeSpace;
-            if (free < need)
-                Log($"⚠ Low disk space: about {Format.Bytes(need)} may be needed, {Format.Bytes(free)} free.");
+            WarnIfLowDiskSpace(OutputFolder, need);
             Log($"Merging {Path.GetFileName(Game.FilePath)} + {Path.GetFileName(UpdatePkg.FilePath)}…");
             var output = await new PkgMerger().MergeAsync(Game.FilePath, UpdatePkg.FilePath, OutputFolder, MakeProgress(), ct);
             LastOutputFile = output;
             Log($"✔ Created {output}");
             ShowMessage("Merge complete", $"Merged PKG created:\n\n{output}", MessageBoxImage.Information);
         });
+    }
+
+    /// <summary>Applies the update to the game's dump files only (no PKG is built).</summary>
+    private async Task UpdateDumpAsync(PkgInfo game, PkgInfo update)
+    {
+        var inPlace = UpdateInPlace;
+        if (inPlace && !game.IsFolder)
+        {
+            ShowMessage("Cannot update in place", "Updating in place needs the game to be a dump folder. Untick \"Update the game dump itself\" to write a new folder instead.", MessageBoxImage.Warning);
+            return;
+        }
+        if (inPlace && !Confirm("Update the game dump itself?",
+                $"The files in\n\n{game.FilePath}\n\nwill be overwritten with the files from update v{update.AppVersion}. " +
+                "This cannot be undone, and if it is interrupted the dump may be left half-updated.\n\nContinue?"))
+            return;
+
+        LastOutputFile = null;
+        await RunAsync("Updating dump files…", indeterminate: false, async ct =>
+        {
+            var target = inPlace ? game.FilePath : OutputFolder;
+            WarnIfLowDiskSpace(target, inPlace ? update.FileSize : game.FileSize + update.FileSize);
+            Log(inPlace
+                ? $"Applying update v{update.AppVersion} to {game.FilePath} (in place)…"
+                : $"Applying update v{update.AppVersion} to a copy of {Path.GetFileName(game.FilePath)} in {OutputFolder}…");
+            var output = await new PkgMerger().UpdateDumpAsync(game.FilePath, update.FilePath, OutputFolder, inPlace, MakeProgress(), ct);
+            LastOutputFile = output;
+            Log($"✔ Updated dump folder: {output}");
+            ShowMessage("Dump updated", $"The dump files were updated to v{update.AppVersion}:\n\n{output}", MessageBoxImage.Information);
+        });
+        // Re-read the game so the card shows the new version (and PS4 Pro flag).
+        if (inPlace && LastOutputFile == game.FilePath) await LoadAnyAsync(game.FilePath);
+    }
+
+    private void WarnIfLowDiskSpace(string path, long need)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace;
+            if (free < need) Log($"⚠ Low disk space: about {Format.Bytes(need)} may be needed, {Format.Bytes(free)} free.");
+        }
+        catch { /* not critical */ }
     }
 
     // ---------- Helpers ----------
