@@ -45,11 +45,11 @@ A **dump folder** is the decrypted form of a game or update: a folder with `sce_
 
 ## 2. Loading a game
 
-When you drop a PKG on the window (or use **Open game PKG…** / **Open dump folder…**), [`PkgInspector`](../src/PS4PkgUpdater.Core/PkgInspector.cs) does the following:
+When you drop a PKG on the window (or use **PKG** / **Dump folder** under **1 · SOURCE**), [`PkgInspector`](../src/PS4PkgUpdater.Core/PkgInspector.cs) does the following:
 
 1. Checks the magic bytes, then reads the header and entry table with LibOrbisPkg's `PkgReader`.
 2. Reads `param.sfo`: `TITLE`, `TITLE_ID`, `CONTENT_ID`, `CATEGORY` (`gd` = game, `gp` = patch), `APP_VER`, `VERSION`, `SYSTEM_VER` (required firmware) and `ATTRIBUTE`.
-3. Reads `icon0.png` and shows it in the game card.
+3. Reads `icon0.png` (the icon) and `pic1.png` (the background art) and shows them in **2 · GAME**.
 4. Checks whether the files can be decrypted. It computes the EKPFS from the zero passcode or the fake keys, then tries to open the inner `pfs_image.dat`. If that works, the PKG gets the **fPKG** badge; otherwise it gets **Retail (encrypted)**.
    For a dump folder, it reads `sce_sys/param.sfo` and `sce_sys/icon0.png` straight from disk. The folder gets the **Dump folder** badge.
 
@@ -156,12 +156,12 @@ The result is a single game PKG at the update's version. If the update added PS4
 
 ## 6b. Updating dump files only (no PKG)
 
-Choose **Create → Updated dump files only (no PKG)** to apply the update to the game's files without building a package. `PkgMerger.UpdateDumpAsync` does this:
+Choose **Update dump files** in **3 · BUILD** to apply the update to the game's files without building a package. `PkgMerger.UpdateDumpAsync` does this:
 
 1. **Validate** the inputs, the same as for a PKG merge.
 2. **Choose a target folder:**
    * *New folder* (the default): `<output folder>\<TITLEID>-app-A<appver>-updated`, with ` (2)`, ` (3)`, … added if it already exists. The game is copied there first (if the game is an fPKG, it's extracted there). Your original dump isn't changed.
-   * *Update the game dump itself:* the game dump folder is the target, so nothing is copied. This needs the game to be a dump folder, and the app asks you to confirm because the files are overwritten.
+   * *Update dump files in place* (Advanced options): the game dump folder is the target, so nothing is copied. This needs the game to be a dump folder, and the app asks you to confirm because the files are overwritten.
 3. **Apply the update.** The update's files (from a dump folder or an fPKG) are written over the target. Changed files are replaced and new files are added.
    The game keeps **its own** `sce_sys/keystone` and its PlayGo/licence files (`playgo-chunk.dat`, `license.dat`, …). The update's copies of those files describe the patch package, not the game, so they're skipped.
 4. **Fix `param.sfo`.** The update's `param.sfo` (new `APP_VER`, PS4 Pro flag, …) becomes the game's, with `CATEGORY` changed from `gp` back to `gd`. `PUBTOOLINFO` is kept.
@@ -173,7 +173,7 @@ If you cancel while a new folder is being written, the partial folder is deleted
 
 ## 6c. Building a PKG from a dump folder (no update)
 
-When the loaded game is a **game dump folder**, the game card shows **📦 Build PKG from this dump (no update)**. `PkgMerger.BuildPkgFromDumpAsync` does this:
+When the loaded game is a **game dump folder**, choose **Dump → PKG** in **3 · BUILD**; the button becomes **Build PKG from dump**. `PkgMerger.BuildPkgFromDumpAsync` does this:
 
 1. Checks that the folder is a **game** dump (`CATEGORY=gd`) with a valid 36-character `CONTENT_ID`. Update dumps are refused, because LibOrbisPkg can't build update (patch) packages. To use an update, merge it into the game instead.
 2. Builds a GP4 project that points at the dump folder **where it is**. Nothing is copied, so the only extra disk space needed is for the PKG itself.
@@ -184,6 +184,18 @@ The dump folder isn't changed.
 
 ![Build PKG from dump](screenshots/12-build-pkg-from-dump.png)
 ![PKG built from dump](screenshots/13-pkg-built-from-dump.png)
+
+## 6d. Advanced options
+
+| Option | What it does |
+|---|---|
+| **Content ID** | Filled in from the loaded game. If you change it, PKGs are built under the new Content ID: the package header, `param.sfo` `CONTENT_ID` and `TITLE_ID`, and the file name. It must be a valid 36-character ID such as `UP9000-CUSA00552_00-ABCDEFGHIJKLMNOP`. Your dump folder is never changed; a copy of `param.sfo` is used. |
+| **Check for updates automatically when a game is loaded** | Asks PlayStation servers for the latest update as soon as you load a game. When it's off, use **Check for updates**. |
+| **Check updates for PS4 Pro enhancements** | Reads the update's `param.sfo` (two small range requests) to see whether the update adds PS4 Pro support. |
+| **Update dump files in place** | For **Update dump files**: write the update straight into the game dump folder instead of making a copy. |
+| **Save the game icon next to the output** | Saves `icon0.png` as `<output name>.png` next to the PKG or folder. |
+
+Settings are saved in `%AppData%\PS4PkgUpdater\settings.json`.
 
 ## 7. Which inputs can be merged
 
