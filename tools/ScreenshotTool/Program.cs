@@ -221,6 +221,18 @@ public static class Program
         await Settle();
         await Shot("14-advanced-options");
 
+        // 15. A game with no PS4 Pro enhancements (Bloodborne, CUSA00900): STANDARD PS4 instead of PS4 PRO READY.
+        vm.ShowAdvanced = false;
+        const string standardId = "CUSA00900";
+        var stdDir = Path.Combine(work, $"{standardId}-app");
+        DemoContent.WriteFolder(stdDir, standardId, "Standard Demo", "gd", "01.00", 0, new() { ["eboot.bin"] = 1 << 20 },
+            Color.FromRgb(0x3E, 0x46, 0x60), Color.FromRgb(0x12, 0x14, 0x22));
+        var stdPkg = DemoContent.BuildPkg(stdDir, Path.Combine(work, $"{DemoContent.ContentIdFor(standardId)}-A0100.pkg"));
+        await vm.LoadGameAsync(stdPkg);
+        await Settle();
+        Log($"Standard game: pro={vm.IsProReady} standard={vm.IsStandardPs4} latest={vm.LatestUpdate?.Version} updatePro={vm.LatestUpdate?.AddsPs4ProSupport}");
+        await Shot("15-standard-ps4-no-pro");
+
         _win.Close();
         try { Directory.Delete(work, true); } catch { }
     }

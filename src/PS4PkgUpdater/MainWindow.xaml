@@ -165,6 +165,15 @@
                       <TextBlock Text="PS4 PRO READY" Foreground="#1A1200" FontWeight="Bold" FontSize="11" />
                     </StackPanel>
                   </Border>
+                  <!-- STANDARD PS4 ribbon: no PS4 Pro enhancements in the game or its latest update -->
+                  <Border Background="{StaticResource StandardGradient}" CornerRadius="7" Padding="9,4" HorizontalAlignment="Center"
+                          VerticalAlignment="Bottom" Margin="0,0,0,-10" ToolTip="{Binding ProStatusText}"
+                          Visibility="{Binding IsStandardPs4, Converter={StaticResource Vis}}">
+                    <Border.Effect>
+                      <DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#000000" Opacity="0.5" />
+                    </Border.Effect>
+                    <TextBlock Text="STANDARD PS4" Foreground="#E8ECFA" FontWeight="Bold" FontSize="11" />
+                  </Border>
                 </Grid>
 
                 <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Bottom">
@@ -194,6 +203,10 @@
 <WrapPanel>
                 <Border Style="{StaticResource Chip}" Visibility="{Binding UpdateChipText, Converter={StaticResource Vis}}">
                   <TextBlock Text="{Binding UpdateChipText}" FontSize="12" />
+                </Border>
+                <Border Style="{StaticResource Chip}" Visibility="{Binding UpdateHasNoPro, Converter={StaticResource Vis}}"
+                        ToolTip="The update's param.sfo was checked: it does not set the PS4 Pro (NEO) flag">
+                  <TextBlock Text="Update has no PS4 Pro enhancements" FontSize="12" Foreground="{StaticResource TextSecondary}" />
                 </Border>
                 <Border Style="{StaticResource Chip}" Background="#33F5C542" BorderBrush="#88F5C542" BorderThickness="1"
                         Visibility="{Binding UpdateAddsPro, Converter={StaticResource Vis}}">

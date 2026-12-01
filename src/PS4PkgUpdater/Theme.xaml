@@ -34,6 +34,10 @@
     <GradientStop Color="#151A30" Offset="0" />
     <GradientStop Color="#1B1440" Offset="1" />
   </LinearGradientBrush>
+  <LinearGradientBrush x:Key="StandardGradient" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#5A6480" Offset="0" />
+    <GradientStop Color="#3E4660" Offset="1" />
+  </LinearGradientBrush>
   <LinearGradientBrush x:Key="ProGradient" StartPoint="0,0" EndPoint="1,0">
     <GradientStop Color="#F5C542" Offset="0" />
     <GradientStop Color="#E08A1E" Offset="1" />

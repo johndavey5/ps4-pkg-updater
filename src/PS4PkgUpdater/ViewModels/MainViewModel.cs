@@ -163,6 +163,7 @@ public sealed class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(HasLatestUpdate));
             OnPropertyChanged(nameof(UpdateChipText));
             OnPropertyChanged(nameof(UpdateAddsPro));
+            OnPropertyChanged(nameof(UpdateHasNoPro));
             UpdateProStatus();
         }
     }
@@ -179,14 +180,32 @@ public sealed class MainViewModel : ObservableObject
     public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }
 
     private ProStatus _proStatus;
-    public ProStatus ProStatus { get => _proStatus; private set { if (Set(ref _proStatus, value)) { OnPropertyChanged(nameof(ProStatusText)); OnPropertyChanged(nameof(IsProReady)); } } }
+    public ProStatus ProStatus
+    {
+        get => _proStatus;
+        private set
+        {
+            if (!Set(ref _proStatus, value)) return;
+            OnPropertyChanged(nameof(ProStatusText));
+            OnPropertyChanged(nameof(IsProReady));
+            OnPropertyChanged(nameof(IsStandardPs4));
+        }
+    }
+    /// <summary>Gold "PS4 PRO READY": the game or its latest update has the PS4 Pro (NEO) flag.</summary>
     public bool IsProReady => ProStatus is ProStatus.Native or ProStatus.ViaUpdate;
+    /// <summary>Grey "STANDARD PS4": neither the game nor its latest update supports PS4 Pro.</summary>
+    public bool IsStandardPs4 => ProStatus == ProStatus.NotSupported;
+    /// <summary>The latest update was checked and does not add PS4 Pro enhancements.</summary>
+    public bool UpdateHasNoPro => LatestUpdate?.AddsPs4ProSupport == false;
     public string ProStatusText => ProStatus switch
     {
         ProStatus.Native => "This game supports PS4 Pro enhanced mode.",
         ProStatus.ViaUpdate => $"PS4 Pro enhancements are added by update v{(UpdatePkg?.IsPs4ProEnhanced == true ? UpdatePkg.AppVersion : LatestUpdate?.AppVersion ?? LatestUpdate?.Version)}.",
         ProStatus.Checking => "Checking for PS4 Pro support…",
-        ProStatus.NotSupported => "No PS4 Pro enhancements found for this game.",
+        ProStatus.NotSupported => LatestUpdate == null
+            ? "Standard PS4 game: no PS4 Pro enhancements (and no update that adds them)."
+            : $"Standard PS4 game: no PS4 Pro enhancements, also not in update v{LatestUpdate.Version}.",
+        ProStatus.Unknown when Game != null => "No PS4 Pro flag in this game. Check for updates to see whether an update adds PS4 Pro enhancements.",
         _ => "",
     };
 
@@ -714,13 +733,20 @@ public sealed class MainViewModel : ObservableObject
         }
     });
 
+    /// <summary>
+    /// PS4 PRO READY when the game or its latest update has the NEO flag; STANDARD PS4 only when that is
+    /// known to be false (updates checked: there is none, or its param.sfo was read and has no flag);
+    /// otherwise unknown — no badge is shown rather than a wrong one.
+    /// </summary>
     private void UpdateProStatus()
     {
         if (Game == null) ProStatus = ProStatus.Unknown;
         else if (Game.IsPs4ProEnhanced) ProStatus = ProStatus.Native;
         else if (UpdatePkg?.IsPs4ProEnhanced == true || LatestUpdate?.AddsPs4ProSupport == true) ProStatus = ProStatus.ViaUpdate;
-        else ProStatus = ProStatus.NotSupported;
+        else if (_updatesChecked && (LatestUpdate == null || LatestUpdate.AddsPs4ProSupport == false)) ProStatus = ProStatus.NotSupported;
+        else ProStatus = ProStatus.Unknown;
         OnPropertyChanged(nameof(ProStatusText));
+        OnPropertyChanged(nameof(UpdateHasNoPro));
     }
 
     private void Reset()
