@@ -176,7 +176,7 @@
                     <Border Style="{StaticResource Chip}" Visibility="{Binding Game.Region, Converter={StaticResource Vis}}">
                       <TextBlock Text="{Binding Game.Region}" FontSize="12" />
                     </Border>
-                    <Border Style="{StaticResource Chip}">
+                    <Border Style="{StaticResource Chip}" ToolTip="{Binding Game.SystemVersionText}" ToolTipService.InitialShowDelay="200">
                       <TextBlock Text="{Binding Game.AppVersion, StringFormat=App v{0}}" FontSize="12" />
                     </Border>
                     <Border Style="{StaticResource Chip}">
@@ -189,9 +189,6 @@
                     <Border Style="{StaticResource Chip}" Background="#3A2A20" Visibility="{Binding Game.IsRetailPkg, Converter={StaticResource Vis}}"
                             ToolTip="Retail-encrypted PKG: details and updates can be read, but the game files can't be merged">
                       <TextBlock Text="Retail (encrypted)" FontSize="12" Foreground="#FFB07A" />
-                    </Border>
-                    <Border Style="{StaticResource Chip}" Visibility="{Binding Game.SystemVersionText, Converter={StaticResource Vis}}">
-                      <TextBlock Text="{Binding Game.SystemVersionText, StringFormat=FW {0}}" FontSize="12" />
                     </Border>
                   </WrapPanel>
 <WrapPanel>
@@ -284,11 +281,8 @@
             <ProgressBar Margin="0,12,0,0" Value="{Binding Progress, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}" Maximum="100" />
             <DockPanel Margin="0,8,0,0" Visibility="{Binding ProgressText, Converter={StaticResource Vis}}">
               <TextBlock DockPanel.Dock="Right" Text="{Binding SpeedText}" FontSize="12" Style="{StaticResource Muted}" />
-              <TextBlock Text="{Binding ProgressText}" FontSize="12" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding ProgressText}" FontSize="12" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding CurrentDetail}" />
             </DockPanel>
-            <TextBlock Text="{Binding CurrentDetail}" FontSize="11" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"
-                       FontFamily="{StaticResource MonoFont}" Margin="0,4,0,0"
-                       Visibility="{Binding CurrentDetail, Converter={StaticResource Vis}}" />
           </StackPanel>
         </Border>
       </Grid>
