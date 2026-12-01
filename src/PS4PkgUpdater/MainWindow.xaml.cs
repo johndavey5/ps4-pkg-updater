@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using PS4PkgUpdater.ViewModels;
 
 namespace PS4PkgUpdater;
@@ -22,8 +23,13 @@ public partial class MainWindow : Window
         DataContext = _vm;
         _vm.LogLines.CollectionChanged += (_, e) =>
         {
-            if (e.Action == NotifyCollectionChangedAction.Add && LogList.Items.Count > 0)
-                LogList.ScrollIntoView(LogList.Items[^1]);
+            // Scroll after the ListBox has processed the change; doing it inside the CollectionChanged
+            // event makes WPF measure an items generator that hasn't seen the new item yet (crash).
+            if (e.Action == NotifyCollectionChangedAction.Add)
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+                {
+                    if (LogList.Items.Count > 0) LogList.ScrollIntoView(LogList.Items[^1]);
+                });
         };
         SourceInitialized += (_, _) => EnableDarkTitleBar();
         if (processCommandLine) Loaded += async (_, _) =>
