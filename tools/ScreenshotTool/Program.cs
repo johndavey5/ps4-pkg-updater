@@ -190,6 +190,19 @@ public static class Program
         }
         vm.OutputDumpFolder = false;
 
+        // 12. Build a PKG straight from a game dump folder (no update merged).
+        await vm.LoadGameAsync(baseDir);
+        await Settle();
+        await Shot("12-build-pkg-from-dump");
+        await vm.BuildPkgFromDumpAsync();
+        await Settle();
+        await Shot("13-pkg-built-from-dump");
+        if (vm.LastOutputFile is { } built && File.Exists(built))
+        {
+            var info = PkgInspector.Inspect(built);
+            Log($"Built from dump: {built} {Format.Bytes(info.FileSize)} v{info.AppVersion} fake={info.IsFakePkg} cat={info.Category}");
+        }
+
         _win.Close();
         try { Directory.Delete(work, true); } catch { }
     }

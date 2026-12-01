@@ -32,6 +32,7 @@ public sealed class MainViewModel : ObservableObject
         MergeCommand = new RelayCommand(MergeAsync, () => Game != null && UpdatePkg != null && !IsBusy);
         CancelCommand = new RelayCommand(() => { _cts?.Cancel(); return Task.CompletedTask; }, () => IsBusy);
         OpenOutputCommand = new RelayCommand(() => { OpenFolder(LastOutputFile ?? OutputFolder); return Task.CompletedTask; });
+        BuildPkgFromDumpCommand = new RelayCommand(BuildPkgFromDumpAsync, () => IsGameDump && !IsBusy);
         ClearCommand = new RelayCommand(() => { Reset(); return Task.CompletedTask; }, () => !IsBusy);
         Log("Ready. Drop a PS4 game PKG or dump folder onto the window, or click Open.");
     }
@@ -39,6 +40,7 @@ public sealed class MainViewModel : ObservableObject
     // ---------- Commands ----------
     public ICommand BrowseGameCommand { get; }
     public ICommand BrowseGameFolderCommand { get; }
+    public ICommand BuildPkgFromDumpCommand { get; }
     public ICommand BrowseUpdateFolderCommand { get; }
 
     /// <summary>Shows a message to the user (title, text, icon). Replaceable for automation / screenshots.</summary>
@@ -55,8 +57,10 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- State ----------
     private PkgInfo? _game;
-    public PkgInfo? Game { get => _game; private set { if (Set(ref _game, value)) { OnPropertyChanged(nameof(HasGame)); UpdateProStatus(); } } }
+    public PkgInfo? Game { get => _game; private set { if (Set(ref _game, value)) { OnPropertyChanged(nameof(HasGame)); OnPropertyChanged(nameof(IsGameDump)); UpdateProStatus(); } } }
     public bool HasGame => Game != null;
+    /// <summary>The loaded game is a dump folder that can be turned into a PKG on its own.</summary>
+    public bool IsGameDump => Game is { IsFolder: true, IsApplication: true };
 
     private BitmapImage? _gameIcon;
     public BitmapImage? GameIcon { get => _gameIcon; private set => Set(ref _gameIcon, value); }
@@ -299,6 +303,21 @@ public sealed class MainViewModel : ObservableObject
         });
     }
 
+    /// <summary>Builds a fake PKG from the loaded game dump folder as it is, without any update.</summary>
+    public async Task BuildPkgFromDumpAsync()
+    {
+        if (Game is not { IsFolder: true } dump) return;
+        await RunAsync("Building PKG from dump…", indeterminate: true, async ct =>
+        {
+            WarnIfLowDiskSpace(OutputFolder, dump.FileSize + (64L << 20));
+            Log($"Building a PKG from {dump.FilePath} (v{dump.AppVersion}, no update)…");
+            var output = await new PkgMerger().BuildPkgFromDumpAsync(dump.FilePath, OutputFolder, MakeProgress(), ct);
+            LastOutputFile = output;
+            Log($"✔ Created {output}");
+            ShowMessage("PKG created", $"PKG built from the dump folder:\n\n{output}", MessageBoxImage.Information);
+        });
+    }
+
     /// <summary>Applies the update to the game's dump files only (no PKG is built).</summary>
     private async Task UpdateDumpAsync(PkgInfo game, PkgInfo update)
     {
@@ -380,8 +399,9 @@ public sealed class MainViewModel : ObservableObject
     private IProgress<OperationProgress> MakeProgress() => new Progress<OperationProgress>(p =>
     {
         Progress = p.Fraction * 100;
-        StatusText = p.Detail is { Length: > 0 } d && p.Stage != "Building merged PKG" ? $"{p.Stage} — {d}" : p.Stage;
-        if (p.Stage == "Building merged PKG" && p.Detail != null) Log("  " + p.Detail);
+        var building = p.Stage is "Building merged PKG" or "Building PKG";
+        StatusText = p.Detail is { Length: > 0 } d && !building ? $"{p.Stage} — {d}" : p.Stage;
+        if (building && p.Detail != null) Log("  " + p.Detail);
     });
 
     private void UpdateProStatus()

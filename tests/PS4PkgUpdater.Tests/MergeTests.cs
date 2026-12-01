@@ -238,6 +238,40 @@ public class MergeTests : IDisposable
     }
 
     [Fact]
+    public async Task BuildPkgFromDump_CreatesDecryptablePkgWithAllFiles()
+    {
+        var dump = TestPkgFactory.BuildFolder(_dir, "gd", "01.00", (int)SfoAttributes.SupportsNeoMode, new()
+        {
+            ["eboot.bin"] = Bytes("disc eboot", 500),
+            ["data/level.pak"] = Bytes("level", 3000),
+            ["sce_sys/keystone"] = Bytes("RETAIL KEYSTONE FROM THE CONSOLE"),
+        });
+        var before = Directory.GetFiles(dump, "*", SearchOption.AllDirectories).Length;
+
+        var pkg = await new PkgMerger().BuildPkgFromDumpAsync(dump, Path.Combine(_dir, "out"));
+
+        Assert.EndsWith("UP0000-TEST00001_00-PS4PKGUPDATER000-A0100-V0100.pkg", pkg);
+        var info = PkgInspector.Inspect(pkg);
+        Assert.True(info.IsFakePkg);
+        Assert.True(info.IsApplication);
+        Assert.True(info.IsPs4ProEnhanced);
+        Assert.Equal("01.00", info.AppVersion);
+        var files = ReadAllFiles(pkg);
+        Assert.Equal(Bytes("disc eboot", 500), files["eboot.bin"]);
+        Assert.Equal(Bytes("level", 3000), files["data/level.pak"]);
+        Assert.Equal(before, Directory.GetFiles(dump, "*", SearchOption.AllDirectories).Length); // dump untouched
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dir, "out"), "*.tmp"));
+    }
+
+    [Fact]
+    public async Task BuildPkgFromDump_RejectsUpdateDumps()
+    {
+        var patch = TestPkgFactory.BuildFolder(_dir, "gp", "01.02", 0, new() { ["eboot.bin"] = Bytes("p") });
+        var ex = await Assert.ThrowsAsync<MergeException>(() => new PkgMerger().BuildPkgFromDumpAsync(patch, _dir));
+        Assert.Contains("update", ex.Message);
+    }
+
+    [Fact]
     public void InspectFolder_RejectsNonDumpFolder()
     {
         var empty = Path.Combine(_dir, "empty");

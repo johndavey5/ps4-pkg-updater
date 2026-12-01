@@ -110,6 +110,64 @@ public sealed class PkgMerger
     private sealed record ExtractResult(DateTime Timestamp);
 
     /// <summary>
+    /// Builds a fake PKG straight from a game dump folder, without applying any update.
+    /// The dump is used in place (nothing is copied); its keystone and PlayGo/licence files are left out
+    /// because the PKG builder generates new ones that match the fake-PKG passcode.
+    /// Only game (application) dumps are supported — LibOrbisPkg cannot build update (patch) PKGs.
+    /// </summary>
+    public async Task<string> BuildPkgFromDumpAsync(string dumpPath, string outputDirectory,
+        IProgress<OperationProgress>? progress = null, CancellationToken ct = default)
+    {
+        var dump = PkgInspector.Inspect(dumpPath);
+        if (!dump.IsFolder) throw new MergeException("Select a dump folder (one that contains sce_sys\\param.sfo).");
+        if (dump.IsPatch)
+            throw new MergeException("This dump is an update (patch). Only game dumps can be turned into a PKG; " +
+                                     "to use an update, merge it into the game with \"Merge & build PKG\".");
+        if (!dump.IsApplication)
+            throw new MergeException($"Only game dumps can be turned into a PKG (param.sfo CATEGORY is '{dump.Category}', expected 'gd').");
+        if (dump.ContentId.Length != 36)
+            throw new MergeException($"The dump's param.sfo has an invalid CONTENT_ID ('{dump.ContentId}').");
+
+        Directory.CreateDirectory(outputDirectory);
+        var outName = $"{dump.ContentId}-A{dump.AppVersion.Replace(".", "")}-V{dump.Version.Replace(".", "")}.pkg";
+        var outPath = Path.Combine(outputDirectory, outName);
+        var tmpOut = outPath + ".tmp";
+        try
+        {
+            await Task.Run(() =>
+            {
+                progress?.Report(new("Preparing package", 0.02, dump.FilePath));
+                ParamSfo sfo;
+                using (var f = File.OpenRead(Path.Combine(dump.FilePath, "sce_sys", "param.sfo"))) sfo = ParamSfo.FromStream(f);
+
+                var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
+                project.volume.Package.ContentId = dump.ContentId;
+                project.volume.Package.Passcode = PkgInspector.ZeroPasscode;
+                project.volume.Package.CreationDate = ReadCreationDate(sfo) ?? "";
+                project.volume.TimeStamp = DateTime.UtcNow;
+                AddDirectoryToProject(project, dump.FilePath, IsUpdateOnlySysFile);
+                ct.ThrowIfCancellationRequested();
+
+                progress?.Report(new("Building PKG", 0.1, outName));
+                var props = PkgProperties.FromGp4(project, dump.FilePath);
+                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building PKG", 0.5, msg)));
+                ct.ThrowIfCancellationRequested();
+                File.Move(tmpOut, outPath, overwrite: true);
+                progress?.Report(new("Done", 1, outName));
+            }, ct).ConfigureAwait(false);
+            return outPath;
+        }
+        catch (Exception ex) when (ex is not (MergeException or OperationCanceledException))
+        {
+            throw new MergeException($"Building the PKG failed: {ex.Message}", ex);
+        }
+        finally
+        {
+            try { if (File.Exists(tmpOut)) File.Delete(tmpOut); } catch { /* best effort */ }
+        }
+    }
+
+    /// <summary>
     /// Applies an update to a game and writes the result as a decrypted dump folder instead of a PKG.
     /// With <paramref name="inPlace"/> the game dump folder itself is updated (the game must be a dump folder);
     /// otherwise a new folder "&lt;TITLEID&gt;-app-A&lt;appver&gt;-updated" is created in <paramref name="outputDirectory"/>.
@@ -263,6 +321,20 @@ public sealed class PkgMerger
         if (!File.Exists(path)) throw new MergeException("Merged content has no param.sfo.");
         ParamSfo sfo;
         using (var f = File.OpenRead(path)) sfo = ParamSfo.FromStream(f);
+        var date = ReadCreationDate(sfo);
+        sfo["CATEGORY"] = new Utf8Value("CATEGORY", "gd", 4);
+        if (stripPubToolInfo)
+        {
+            sfo["PUBTOOLINFO"] = null;
+            sfo["PUBTOOLVER"] = null;
+        }
+        using (var f = File.Create(path)) sfo.Write(f);
+        return date;
+    }
+
+    /// <summary>Reads c_date / c_time from PUBTOOLINFO as a GP4 creation date ("yyyy-MM-dd[ HH:mm:ss]").</summary>
+    private static string? ReadCreationDate(ParamSfo sfo)
+    {
         string? date = null;
         if (sfo["PUBTOOLINFO"] is Utf8Value info)
         {
@@ -276,21 +348,15 @@ public sealed class PkgMerger
             }
             if (d != "") date = d + t;
         }
-        sfo["CATEGORY"] = new Utf8Value("CATEGORY", "gd", 4);
-        if (stripPubToolInfo)
-        {
-            sfo["PUBTOOLINFO"] = null;
-            sfo["PUBTOOLVER"] = null;
-        }
-        using (var f = File.Create(path)) sfo.Write(f);
         return date;
     }
 
-    private static void AddDirectoryToProject(Gp4Project project, string root)
+    private static void AddDirectoryToProject(Gp4Project project, string root, Func<string, bool>? skip = null)
     {
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).OrderBy(p => p, StringComparer.Ordinal))
         {
             var rel = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+            if (skip?.Invoke(rel) == true) continue;
             var parts = rel.Split('/');
             Dir? parent = null;
             for (var i = 0; i < parts.Length - 1; i++) parent = project.AddDir(parent, parts[i]);
