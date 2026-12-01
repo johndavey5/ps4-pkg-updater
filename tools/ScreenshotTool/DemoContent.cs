@@ -40,6 +40,9 @@ internal static class DemoContent
         File.WriteAllBytes(Path.Combine(dir, "sce_sys", "param.sfo"), sfo.Serialize());
         File.WriteAllBytes(Path.Combine(dir, "sce_sys", "icon0.png"), MakeIcon(title, category == "gp" ? "UPDATE " + appVer : "DEMO", c1, c2));
         File.WriteAllBytes(Path.Combine(dir, "sce_sys", "pic1.png"), MakeBackground(title, c1, c2));
+        // Real game dumps contain the game's keystone (the update's one is never copied over it).
+        if (category == "gd")
+            File.WriteAllBytes(Path.Combine(dir, "sce_sys", "keystone"), LibOrbisPkg.Util.Crypto.CreateKeystone("00000000000000000000000000000000"));
         var rnd = new Random(titleId.GetHashCode() ^ appVer.GetHashCode());
         foreach (var (rel, size) in randomFiles)
         {

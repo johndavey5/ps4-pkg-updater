@@ -590,8 +590,18 @@ public sealed class MainViewModel : ObservableObject
             if (merger.BackupFolder != null) Log($"Backup of replaced game files: {merger.BackupFolder}");
             Finished(output, update.Icon ?? game.Icon, text, inPlace ? "Game dump updated" : "Updated copy written", merger.LastReport);
         });
-        // Re-read the game so the card shows the new version (and PS4 Pro flag).
-        if (inPlace && LastOutputFile == game.FilePath) await LoadAnyAsync(game.FilePath);
+        // Re-read the game so the card shows the new version (and PS4 Pro flag), keeping the result shown.
+        if (inPlace && LastOutputFile == game.FilePath)
+        {
+            var (kind, status, report, progressText) = (StatusKind, StatusText, LastReport, ProgressText);
+            await LoadAnyAsync(game.FilePath);
+            LastOutputFile = game.FilePath;
+            LastReport = report;
+            StatusKind = kind;
+            StatusText = status;
+            ProgressText = progressText;
+            Progress = 100;
+        }
     }
 
     private void Finished(string output, byte[]? icon, string message, string title, VerifyReport? report = null)
