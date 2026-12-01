@@ -1,0 +1,41 @@
+Real console output of ShadPs4Plus-PkgExtractor v0.9.2 (pkg_extractor_cli.exe) from the screenshot run
+on a Windows machine, extracting the demo game PKG and demo update PKG (progress lines 10–90% removed).
+
+> pkg_extractor_cli.exe "C:\Temp\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" --print-type
+game
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Temp\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" "C:\Temp\PS4 Dumps" --no-pause
+"C:\\Temp\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg" is a valid PKG (game)
+Extracting pkg to "C:\\Temp\\PS4 Dumps\\CUSA00552" (/)
+Extracting subpackage eboot.bin: 0%
+Extracting subpackage eboot.bin: 100%
+Extracting subpackage level1.pak: 0%
+Extracting subpackage level1.pak: 100%
+Extracting subpackage level2.pak: 0%
+Extracting subpackage level2.pak: 100%
+Extracting subpackage libc.prx: 0%
+Extracting subpackage libc.prx: 100%
+Extracting subpackage keystone: 0%
+Extracting subpackage keystone: 100%
+THE END "C:\\Temp\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0100.pkg"
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Temp\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" --print-type
+update
+(exit code 0)
+
+> pkg_extractor_cli.exe "C:\Temp\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" "C:\Temp\PS4 Dumps" --no-pause
+"C:\\Temp\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg" is a valid PKG (update)
+Extracting pkg to "C:\\Temp\\PS4 Dumps\\CUSA00552-patch" (/)
+Extracting subpackage eboot.bin: 0%
+Extracting subpackage eboot.bin: 100%
+Extracting subpackage level1.pak: 0%
+Extracting subpackage level1.pak: 100%
+Extracting subpackage textures_4k.pak: 0%
+Extracting subpackage textures_4k.pak: 100%
+Extracting subpackage keystone: 0%
+Extracting subpackage keystone: 100%
+THE END "C:\\Temp\\UP0000-CUSA00552_00-PKGUPDATERDEMO00-A0111-patch-update.pkg"
+(exit code 0)
+

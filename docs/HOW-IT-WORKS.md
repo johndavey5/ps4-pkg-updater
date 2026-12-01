@@ -42,7 +42,7 @@ A PS4 `.pkg` file has two parts:
   * **Fake PKGs (fPKG)** use publicly known "fake" keys, and either the zero passcode `00000000000000000000000000000000` or the fake RSA keyset. Their files can be decrypted.
   * **Retail PKGs** (games from the PlayStation Store and **official updates from Sony's servers**) are protected by keys that only exist inside the console. This app does **not** have those keys.
 
-A **dump folder** is the decrypted form of a game or update: a folder with `sce_sys/param.sfo` next to `eboot.bin` and the other files. It's what a dumping tool writes when you dump a game you've installed on your own console, for example from a retail disc.
+A **dump folder** is the decrypted form of a game or update. You can make one from a fake PKG with [ShadPs4Plus-PkgExtractor](../README.md#making-game-and-update-dumps-with-shadps4plus-pkgextractor) (games go to `<title-id>`, updates to `<title-id>-patch`). A dump folder is a folder with `sce_sys/param.sfo` next to `eboot.bin` and the other files. It's what a dumping tool writes when you dump a game you've installed on your own console, for example from a retail disc.
 
 ## 2. Loading a game
 

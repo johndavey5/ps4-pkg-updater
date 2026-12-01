@@ -2,7 +2,7 @@
 
 A Windows desktop app with a modern dark GUI for PS4 games and updates.
 
-* 📦 **Load a game** from a PKG or a decrypted dump folder (for example a disc game dumped on your own PS4). It shows the game's icon, title, IDs, version, required firmware and size.
+* 📦 **Load a game** from a PKG or a decrypted dump folder (for example a disc game dumped on your own PS4, or a PKG extracted with [ShadPs4Plus-PkgExtractor](#making-game-and-update-dumps-with-shadps4plus-pkgextractor)). It shows the game's icon, title, IDs, version, required firmware and size.
 * ★ **PS4 Pro detection.** A gold **PS4 PRO READY** badge appears if the game, or its latest update, supports PS4 Pro enhanced mode. Games without Pro enhancements get a grey **STANDARD PS4** badge.
 * 🌐 **Latest update from PlayStation servers.** It checks Sony's update service and shows the newest update's version, size and required firmware, and whether it adds PS4 Pro enhancements.
 * ⬇ **Download updates.** Multi-part updates are joined into one file and each part's hash is checked. An interrupted download picks up where it stopped.
@@ -46,6 +46,54 @@ The window has the same layout as [PS3 Disc to PKG](https://github.com/johndavey
 | **15. Games without PS4 Pro enhancements.** When neither the game nor its latest update has the PS4 Pro flag, a grey **STANDARD PS4** badge is shown instead of PS4 PRO READY, along with **Update has no PS4 Pro enhancements** and a short explanation. (Live data shown: Bloodborne, CUSA00900, update v01.09.) If updates haven't been checked yet, no badge is shown, because an update could still add Pro support. | ![Standard PS4](docs/screenshots/15-standard-ps4-no-pro.png) |
 
 > The screenshots come from the real app running on a GitHub Windows machine. The update data, PS4 Pro check and download are **live from Sony's servers** (CUSA00552, update v01.11). The game being merged is a generated **Demo Game** with dummy content. See [how the screenshots are made](docs/HOW-IT-WORKS.md#9-how-the-screenshots-are-made).
+
+## Making game and update dumps with ShadPs4Plus-PkgExtractor
+
+[ShadPs4Plus-PkgExtractor](https://github.com/Fennek88/shadPS4Plus-PkgExtractor) (GPL-2.0, a rework of shadPS4Plus) extracts a PS4 PKG into a folder. This app can then work with those folders, so you can merge an update without building intermediate PKGs.
+
+> It decrypts with the same publicly known fake-PKG keys as this app, so it works with **fake PKGs (fPKG)**. Retail or official update PKGs (Sony's console keys) can't be extracted by it either.
+
+**1. Get the extractor.** Download `pkg-extractor-windows-<version>.zip` from its [Releases page](https://github.com/Fennek88/shadPS4Plus-PkgExtractor/releases) and unzip it. `pkg_extractor.exe` is the window version and `pkg_extractor_cli.exe` is the command-line version.
+
+**2. Extract the game PKG and the update PKG into the same folder.**
+* *Window:* start `pkg_extractor.exe`, choose the PKG and an output folder (for example `D:\PS4 Dumps`), and click **Extract**. Do this once for the game and once for the update.
+* *Command line:*
+
+```powershell
+.\pkg_extractor_cli.exe "D:\PKG\CUSA00552-game.pkg" "D:\PS4 Dumps"
+```
+
+```powershell
+.\pkg_extractor_cli.exe "D:\PKG\CUSA00552-update.pkg" "D:\PS4 Dumps"
+```
+
+The extractor recognises what each PKG is and creates the folders automatically:
+
+```
+D:\PS4 Dumps\
+├── CUSA00552\          ← game dump    (eboot.bin, sce_module\, data\…, sce_sys\param.sfo …)
+└── CUSA00552-patch\    ← update dump  (the update's files, sce_sys\param.sfo …)
+```
+
+To check what a PKG is first, run `pkg_extractor_cli.exe <pkg> --print-type`, which prints `game`, `update` or `dlc`. Example output is in [docs/extractor-example.txt](docs/extractor-example.txt).
+
+**3. Merge them in PS4 PKG Updater.**
+1. Under **1 · SOURCE**, click **Dump folder** and choose `D:\PS4 Dumps\CUSA00552`, or drop the folder on the window.
+2. In **3 · BUILD**, click **Folder…** next to **Update** and choose `D:\PS4 Dumps\CUSA00552-patch`, or drop it on the window.
+3. Choose what to make:
+   * **Merge update → PKG** gives one installable PKG with the update applied.
+   * **Update dump files** updates the `CUSA00552` folder itself, and keeps a backup of the files it replaces.
+4. Click the big button. The result is verified automatically.
+
+The extractor also writes the package's own metadata into `sce_sys` (`digests`, `entry_keys`, `image_key`, `license.dat`, `playgo-chunk.dat` …). The app ignores those files and generates new ones when it builds a PKG, so you don't have to delete anything.
+
+| | |
+|---|---|
+| **Both dumps loaded.** The game dump `PS4 Dumps\CUSA00552` is the source (chip **Dump folder**), and the update dump `PS4 Dumps\CUSA00552-patch` (v01.11, PS4 Pro) is the update. | ![Dumps loaded](docs/screenshots/16-extractor-dumps-loaded.png) |
+| **Merging the update into the game.** | ![Merging dumps](docs/screenshots/17-merging-extracted-dumps.png) |
+| **Merged and verified.** The result is one PKG at v01.11 with PS4 Pro support: all package digests valid, keystone and `param.sfo` correct, and all 11 game files match byte for byte. | ![Merged from dumps](docs/screenshots/18-merged-from-extracted-dumps.png) |
+
+> These three screenshots were made by running the real **ShadPs4Plus-PkgExtractor v0.9.2** (`pkg_extractor_cli.exe`) on a GitHub Windows machine. It extracted the screenshot tool's demo game PKG and demo update PKG into `PS4 Dumps\CUSA00552` and `PS4 Dumps\CUSA00552-patch`, and those folders were then merged in this app. The game content is the generated Demo Game; the update data is live from Sony's servers.
 
 ## What can be merged
 
