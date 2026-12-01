@@ -258,11 +258,27 @@ public static class Program
             Log($"  {Path.GetFileName(pkg)} → type '{type?.Trim()}'");
             return outText;
         }
-        // Separate output roots so the two dumps can't collide, whatever the tool classifies them as.
-        var gameOut = Path.Combine(dumps, "game");
-        var updateOut = Path.Combine(dumps, "update");
+        // LibOrbisPkg can't build real update PKGs, so the demo update is a game-type package with update
+        // metadata. Real update PKGs from Sony carry patch flags in the PKG header (content_flags at 0x78,
+        // e.g. CUMULATIVE_PATCH = 0x60000000), which is what the extractor uses to recognise an update.
+        // Give a copy of the demo update the same flags so it is extracted exactly like a real one.
+        var flaggedUpdate = Path.Combine(work, Path.GetFileNameWithoutExtension(updatePkg) + "-update.pkg");
+        File.Copy(updatePkg, flaggedUpdate, overwrite: true);
+        using (var fs = new FileStream(flaggedUpdate, FileMode.Open, FileAccess.ReadWrite))
+        {
+            var buf = new byte[4];
+            fs.Position = 0x78;
+            fs.ReadExactly(buf);
+            var flags = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(buf) | 0x60000000u;
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(buf, flags);
+            fs.Position = 0x78;
+            fs.Write(buf);
+        }
+        // Both PKGs are extracted into one folder, like you would do it: <title-id> and <title-id>-patch.
+        var gameOut = dumps;
+        var updateOut = dumps;
         Run(gamePkg, gameOut);
-        Run(updatePkg, updateOut);
+        Run(flaggedUpdate, updateOut);
         File.WriteAllText(Path.Combine(_out, "extractor-transcript.txt"), transcript.ToString());
 
         string? FindDump(string root) => Directory.Exists(root)
@@ -270,8 +286,9 @@ public static class Program
                 .Where(f => Path.GetFileName(Path.GetDirectoryName(f)) == "sce_sys")
                 .Select(f => Path.GetDirectoryName(Path.GetDirectoryName(f))!).FirstOrDefault()
             : null;
-        var gameDump = FindDump(gameOut);
-        var updateDump = FindDump(updateOut);
+        var titleId = PkgInspector.Inspect(gamePkg).TitleId;
+        var gameDump = FindDump(Path.Combine(dumps, titleId));
+        var updateDump = FindDump(Path.Combine(dumps, titleId + "-patch"));
         Log($"  game dump: {gameDump}");
         Log($"  update dump: {updateDump}");
         foreach (var d in new[] { gameDump, updateDump })
