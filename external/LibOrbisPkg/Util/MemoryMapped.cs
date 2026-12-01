@@ -106,7 +106,8 @@ namespace LibOrbisPkg.Util
       {
         int offsetIntoChunk = (int)(pos % chunkSize);
         int toReadFromChunk = Math.Min(chunkSize - offsetIntoChunk, count);
-        reader.Read((long)chunks[chunkIdx++]*chunkSize + offsetIntoChunk, buf, offset, count);
+        // PS4PkgUpdater fix: read only this chunk's part (was: count), so reads never run past the chunk.
+        reader.Read((long)chunks[chunkIdx++]*chunkSize + offsetIntoChunk, buf, offset, toReadFromChunk);
         pos += toReadFromChunk;
         offset += toReadFromChunk;
         count -= toReadFromChunk;

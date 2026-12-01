@@ -1,3 +1,5 @@
 643477263b2644e0803e0f58b8726ea4e3f3b7d4
 - Vendored with one local change: explicit Enumerable.Reverse calls in Util/Crypto.cs (newer C# compilers otherwise bind to the Span overload).
 - PKG/PkgBuilder.cs: exact playgo-chunk.sha sizing (fixes "Playgo Chunk hash file was not allocated enough space" when the body ends near a 512 KiB boundary).
+- PFS/PfsReader.cs: read block lists of unsigned (inner) PFS images and non-contiguous directories (fixes "Unsigned PFS images probably shouldn't have noncontiguous blocks" on PKGs made with the official tools).
+- Util/MemoryMapped.cs: ChunkedMemoryReader reads only the current chunk's bytes.

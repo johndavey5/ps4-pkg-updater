@@ -206,12 +206,16 @@ namespace LibOrbisPkg.PFS
       {
         throw new Exception($"inode {dinode} is corrupt. ");
       }
-      foreach (var x in Enumerable.Range(ino.StartBlock, blocks))
+      // PS4PkgUpdater fix: directories can be spread over non-contiguous blocks too.
+      IEnumerable<int> dirBlocks = blocks > 1 && ino.DirectBlocks[1] != -1
+        ? ReadBlockList(ino)
+        : Enumerable.Range(ino.StartBlock, blocks);
+      foreach (var x in dirBlocks)
       {
-        var position = hdr.BlockSize * x;
+        long position = (long)hdr.BlockSize * x;
         reader.Read(position, sectorBuf, 0, sectorBuf.Length);
         sectorStream.Position = 0;
-        while (position < hdr.BlockSize * (x + 1))
+        while (position < (long)hdr.BlockSize * (x + 1))
         {
           var dirent = PfsDirent.ReadFromStream(sectorStream);
           if (dirent.EntSize == 0) break;
@@ -240,52 +244,58 @@ namespace LibOrbisPkg.PFS
       return ret;
     }
 
+    /// <summary>
+    /// Reads the full list of data blocks of an inode: 12 direct blocks, then the single-indirect block,
+    /// then the double-indirect blocks. Signed images store 36-byte entries (32-byte signature + block
+    /// number); unsigned images store plain 4-byte block numbers.
+    /// </summary>
+    private int[] ReadBlockList(inode ino)
+    {
+      bool signed = hdr.Mode.HasFlag(PfsMode.Signed);
+      int entrySize = signed ? 36 : 4;
+      int numberOffset = signed ? 32 : 0;
+      long perBlock = hdr.BlockSize / entrySize;
+      long count = ino.Blocks;
+      var blocks = new int[count];
+      var direct = ino.DirectBlocks;
+      var indirect = ino.IndirectBlocks;
+      var r = new BufferedMemoryReader(reader, 0x10000);
+
+      long n = 0;
+      for (; n < 12 && n < count; n++)
+        blocks[n] = direct[(int)n];
+      // single indirect
+      for (long i = 0; i < perBlock && n < count; i++, n++)
+        r.Read((long)indirect[0] * hdr.BlockSize + i * entrySize + numberOffset, out blocks[n]);
+      // double indirect
+      for (long j = 0; j < perBlock && n < count; j++)
+      {
+        r.Read((long)indirect[1] * hdr.BlockSize + j * entrySize + numberOffset, out int table);
+        for (long i = 0; i < perBlock && n < count; i++, n++)
+          r.Read((long)table * hdr.BlockSize + i * entrySize + numberOffset, out blocks[n]);
+      }
+      if (n < count)
+        throw new Exception($"File is too large for this PFS reader ({count} blocks)");
+      return blocks;
+    }
+
+    private static bool IsContiguous(int[] blocks)
+    {
+      for (int i = 1; i < blocks.Length; i++)
+        if (blocks[i - 1] + 1 != blocks[i])
+          return false;
+      return true;
+    }
+
     private File LoadFile(uint dinode, Dir parent, string name)
     {
       int[] blocks = null;
       if(dinodes[dinode].Blocks > 1 && dinodes[dinode].DirectBlocks[1] != -1)
       {
-        if (!hdr.Mode.HasFlag(PfsMode.Signed))
-        {
-          throw new Exception("Unsigned PFS images probably shouldn't have noncontiguous blocks");
-        }
-        blocks = new int[dinodes[dinode].Blocks];
-        var remainingBlocks = (long)dinodes[dinode].Blocks;
-        var sigsPerBlock = hdr.BlockSize / 36;
-        for (int i = 0; i < 12 && i < remainingBlocks; i++)
-        {
-          blocks[i] = dinodes[dinode].DirectBlocks[i];
-        }
-
-        var bufferedReader = new BufferedMemoryReader(reader, 0x10000);
-        remainingBlocks -= 12;
-        long blockIndexOffset = 12;
-        for (int i = 0; i < remainingBlocks && i < sigsPerBlock; i++)
-        {
-          bufferedReader.Read(dinodes[dinode].IndirectBlocks[0] * hdr.BlockSize + (i * 36) + 32, out blocks[i + blockIndexOffset]);
-        }
-        remainingBlocks -= sigsPerBlock;
-        blockIndexOffset += sigsPerBlock;
-        for (int j = 0; j * sigsPerBlock < remainingBlocks; j++)
-        {
-          bufferedReader.Read(dinodes[dinode].IndirectBlocks[1] * hdr.BlockSize + (j * 36) + 32, out int indirectBlockOffset);
-          for (int i = 0; i < sigsPerBlock && i + (j * sigsPerBlock) < remainingBlocks; i++)
-          {
-            bufferedReader.Read(indirectBlockOffset * hdr.BlockSize + (i * 36) + 32, out blocks[i + blockIndexOffset]);
-          }
-          blockIndexOffset += sigsPerBlock;
-        }
-        bool contiguous = true;
-        int last = blocks[0] - 1;
-        for(int i = 1; i < blocks.Length; i++)
-        {
-          if(blocks[i - 1] + 1 != blocks[i])
-          {
-            contiguous = false;
-            break;
-          }
-        }
-        if (contiguous)
+        // PS4PkgUpdater fix: images made by the official tools list every block of a file, also in
+        // unsigned (inner) PFS images. Read the block list for both kinds instead of rejecting it.
+        blocks = ReadBlockList(dinodes[dinode]);
+        if (IsContiguous(blocks))
           blocks = null;
       }
       return new File(reader)

@@ -25,7 +25,7 @@ internal static class TestPkgFactory
         return BuildFromFolder(src, Path.Combine(dir, $"{category}-{appVer}.pkg"));
     }
 
-    private static void WriteSource(string src, string category, string appVer, int attribute, Dictionary<string, byte[]> files)
+    internal static void WriteSource(string src, string category, string appVer, int attribute, Dictionary<string, byte[]> files)
     {
         Directory.CreateDirectory(Path.Combine(src, "sce_sys"));
         var sfo = new ParamSfo
@@ -110,7 +110,7 @@ internal static class TestPkgFactory
         return outPath;
     }
 
-    private static Gp4Project MakeProject(string src)
+    internal static Gp4Project MakeProject(string src)
     {
         var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
         project.volume.Package.ContentId = ContentId;
