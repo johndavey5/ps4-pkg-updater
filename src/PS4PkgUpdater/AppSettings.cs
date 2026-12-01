@@ -17,6 +17,7 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public bool CheckProSupport { get; set; } = true;
     public bool SaveIconWithOutput { get; set; }
+    public bool VerifyOutput { get; set; } = true;
     public bool ShowAdvanced { get; set; }
     public List<string> RecentSources { get; set; } = new();
 

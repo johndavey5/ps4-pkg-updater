@@ -301,6 +301,41 @@ public class MergeTests : IDisposable
     }
 
     [Fact]
+    public async Task Merge_DecompressesCompressedFiles()
+    {
+        // Many real PKGs store files PFSC-compressed inside the PFS. They must come out decompressed,
+        // otherwise the merged game contains compressed blobs where the game expects real files.
+        var big = Enumerable.Range(0, 200_000).Select(i => (byte)(i * 7)).ToArray();
+        var game = TestPkgFactory.BuildWithCompressedFiles(_dir, "gd", "01.00", new()
+        {
+            ["eboot.bin"] = Bytes("eboot", 100),
+            ["data/big.bin"] = big,
+        }, "data/big.bin");
+        Assert.NotEqual(big.Length, RawStoredSize(game, "data/big.bin")); // really stored compressed
+        var patch = TestPkgFactory.Build(_dir, "gp", "01.01", 0, new() { ["eboot.bin"] = Bytes("patched", 100) });
+
+        var merged = await new PkgMerger().MergeAsync(game, patch, Path.Combine(_dir, "out"));
+        var files = ReadAllFiles(merged);
+        Assert.Equal(big, files["data/big.bin"]);
+        Assert.Equal(Bytes("patched", 100), files["eboot.bin"]);
+
+        var dump = await new PkgMerger().UpdateDumpAsync(game, patch, Path.Combine(_dir, "out2"), inPlace: false);
+        Assert.Equal(big, File.ReadAllBytes(Path.Combine(dump, "data", "big.bin")));
+    }
+
+    private static long RawStoredSize(string pkgPath, string rel)
+    {
+        using var mmf = MemoryMappedFile.CreateFromFile(pkgPath, FileMode.Open, null, 0, MemoryMappedFileAccess.Read);
+        Pkg pkg;
+        using (var s = mmf.CreateViewStream(0, 0, MemoryMappedFileAccess.Read)) pkg = new PkgReader(s).ReadPkg();
+        using var va = mmf.CreateViewAccessor((long)pkg.Header.pfs_image_offset, (long)pkg.Header.pfs_image_size, MemoryMappedFileAccess.Read);
+        var outer = new PfsReader(va, pkg.Header.pfs_flags, pkg.GetEkpfs());
+        using var view = outer.GetFile("pfs_image.dat").GetView();
+        var inner = new PfsReader(new PFSCReader(view));
+        return inner.GetURoot().GetAllFiles().First(f => f.FullName == "/uroot/" + rel).size;
+    }
+
+    [Fact]
     public void Validate_RejectsMismatchedTitles()
     {
         var game = new PkgInfo { FilePath = "a", ContentId = "x", TitleId = "CUSA00001", Category = "gd", IsFakePkg = true };
@@ -323,7 +358,7 @@ public class MergeTests : IDisposable
         var tmp = Path.GetTempFileName();
         foreach (var f in inner.GetURoot().GetAllFiles())
         {
-            f.Save(tmp);
+            PfsFiles.Save(f, tmp);
             result[f.FullName[7..]] = File.ReadAllBytes(tmp);
         }
         File.Delete(tmp);

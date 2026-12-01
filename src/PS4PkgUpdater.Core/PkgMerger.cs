@@ -28,6 +28,21 @@ public sealed class PkgMerger
     ];
 
     public string? TempRoot { get; init; }
+
+    /// <summary>Check the result after building (digests, keys, param.sfo, executables, every file's SHA-256).</summary>
+    public bool Verify { get; init; } = true;
+
+    /// <summary>The verification report of the last build, when <see cref="Verify"/> is on.</summary>
+    public VerifyReport? LastReport { get; private set; }
+
+    /// <summary>Maps a sub-step's 0..1 progress into [start, start+span] of the whole operation.</summary>
+    private static IProgress<OperationProgress>? Scale(IProgress<OperationProgress>? p, double start, double span) =>
+        p == null ? null : new SyncProgress(x => p.Report(x with { Fraction = start + span * x.Fraction }));
+
+    private sealed class SyncProgress(Action<OperationProgress> report) : IProgress<OperationProgress>
+    {
+        public void Report(OperationProgress value) => report(value);
+    }
     public bool KeepWorkDirectory { get; init; }
 
     private static void SetContentId(ParamSfo sfo, string contentId)
@@ -107,10 +122,15 @@ public sealed class PkgMerger
                 var outName = $"{contentId}-A{update.AppVersion.Replace(".", "")}-V{update.Version.Replace(".", "")}-merged.pkg";
                 var outPath = Path.Combine(outputDirectory, outName);
                 var tmpOut = outPath + ".tmp";
-                progress?.Report(new("Building merged PKG", 0.65, outName));
+                progress?.Report(new("Building merged PKG", Verify ? 0.62 : 0.65, outName));
                 var props = PkgProperties.FromGp4(project, work);
-                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building merged PKG", 0.8, msg)));
+                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building merged PKG", Verify ? 0.7 : 0.8, msg)));
                 ct.ThrowIfCancellationRequested();
+                if (Verify)
+                {
+                    progress?.Report(new("Verifying", 0.75, outName));
+                    LastReport = PkgVerifier.VerifyPkg(tmpOut, work, rel => IsUpdateOnlySysFile(rel), update.AppVersion, Scale(progress, 0.75, 0.25), ct);
+                }
                 File.Move(tmpOut, outPath, overwrite: true);
                 progress?.Report(new("Done", 1, outName));
                 return outPath;
@@ -183,8 +203,13 @@ public sealed class PkgMerger
 
                 progress?.Report(new("Building PKG", 0.1, outName));
                 var props = PkgProperties.FromGp4(project, dump.FilePath);
-                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building PKG", 0.5, msg)));
+                new PkgBuilder(props).Write(tmpOut, msg => progress?.Report(new("Building PKG", Verify ? 0.3 : 0.5, msg)));
                 ct.ThrowIfCancellationRequested();
+                if (Verify)
+                {
+                    progress?.Report(new("Verifying", 0.55, outName));
+                    LastReport = PkgVerifier.VerifyPkg(tmpOut, dump.FilePath, IsUpdateOnlySysFile, dump.AppVersion, Scale(progress, 0.55, 0.45), ct);
+                }
                 File.Move(tmpOut, outPath, overwrite: true);
                 progress?.Report(new("Done", 1, outName));
             }, ct).ConfigureAwait(false);
@@ -238,8 +263,13 @@ public sealed class PkgMerger
                     start = 0.6;
                 }
                 progress?.Report(new("Applying update", start, Path.GetFileName(update.FilePath)));
-                Extract(update, target, IsUpdateOnlySysFile, f => progress?.Report(new("Applying update", start + f * (0.99 - start))), ct);
+                Extract(update, target, IsUpdateOnlySysFile, f => progress?.Report(new("Applying update", start + f * ((Verify ? 0.9 : 0.99) - start))), ct);
                 FixParamSfo(Path.Combine(target, "sce_sys", "param.sfo"), stripPubToolInfo: false);
+                if (Verify)
+                {
+                    progress?.Report(new("Verifying", 0.9, target));
+                    LastReport = PkgVerifier.VerifyDump(target, update, IsUpdateOnlySysFile, Scale(progress, 0.9, 0.1), ct);
+                }
                 progress?.Report(new("Done", 1, target));
             }, ct).ConfigureAwait(false);
             return target;
@@ -342,7 +372,7 @@ public sealed class PkgMerger
             if (skip(rel)) { done += f.size; continue; }
             var target = Path.Combine(dir, rel.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            f.Save(target);
+            PfsFiles.Save(f, target);
             done += f.size;
             onProgress((double)done / total);
         }

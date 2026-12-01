@@ -9,4 +9,8 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <NoWarn>$(NoWarn);CS0168;CS0219;CS0414;CS0649;CS0169;CS8981;SYSLIB0021;SYSLIB0022;SYSLIB0023;SYSLIB0045;CA1416;CS0618;SYSLIB0048</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Tests build PFSC-compressed files to check that merging decompresses them. -->
+    <InternalsVisibleTo Include="PS4PkgUpdater.Tests" />
+  </ItemGroup>
 </Project>

@@ -329,6 +329,10 @@
               <CheckBox Margin="0,10,0,0" IsChecked="{Binding UpdateInPlace}">
                 <TextBlock Text="Update dump files in place (no copy — saves disk space)" TextWrapping="Wrap" />
               </CheckBox>
+              <CheckBox Margin="0,10,0,0" IsChecked="{Binding VerifyOutput}"
+                        ToolTip="Re-opens the result and checks digests, keys, param.sfo, keystone, eboot/modules and every file's SHA-256">
+                <TextBlock Text="Verify the output after building (recommended)" TextWrapping="Wrap" />
+              </CheckBox>
               <CheckBox Margin="0,10,0,0" IsChecked="{Binding SaveIconWithOutput}">
                 <TextBlock Text="Save the game icon next to the output (.png)" TextWrapping="Wrap" />
               </CheckBox>

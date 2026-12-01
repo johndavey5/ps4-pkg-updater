@@ -57,7 +57,60 @@ internal static class TestPkgFactory
         }
     }
 
+    /// <summary>
+    /// A file stored PFSC-compressed in the PFS (the container PS4 uses for compressed files).
+    /// Size is the stored size (header + blocks); CompressedSize is LibOrbisPkg's name for the real (logical) size.
+    /// </summary>
+    private sealed class PfscFile : LibOrbisPkg.PFS.FSFile
+    {
+        private readonly long _logical;
+        public PfscFile(byte[] data, string name, LibOrbisPkg.PFS.FSDir parent)
+            : base(MakeWriter(data, out var stored), name, stored)
+        {
+            _logical = data.Length;
+            Compress = true;
+            Parent = parent;
+        }
+        public override long CompressedSize => _logical;
+
+        private static Action<Stream> MakeWriter(byte[] data, out long stored)
+        {
+            // Pad to whole 64 KiB blocks, like a PFS image wrapped in pfs_image.dat.
+            var padded = new byte[(data.Length + 0xFFFF) & ~0xFFFF];
+            Buffer.BlockCopy(data, 0, padded, 0, data.Length);
+            var pfsc = new LibOrbisPkg.PFS.PFSCWriter(padded.Length);
+            stored = pfsc.HeaderSize + padded.Length;
+            return s => { pfsc.WritePFSCHeader(s); s.Write(padded, 0, padded.Length); };
+        }
+    }
+
+    /// <summary>Builds a PKG in which the given files are stored PFSC-compressed.</summary>
+    public static string BuildWithCompressedFiles(string dir, string category, string appVer, Dictionary<string, byte[]> files, params string[] compressed)
+    {
+        var src = Path.Combine(dir, "srcc-" + category + appVer);
+        WriteSource(src, category, appVer, 0, files);
+        var project = MakeProject(src);
+        var props = PkgProperties.FromGp4(project, src);
+        foreach (var rel in compressed)
+        {
+            var parts = rel.Split('/');
+            var d = props.RootDir;
+            for (var i = 0; i < parts.Length - 1; i++) d = d.Dirs.First(x => x.name == parts[i]);
+            var old = d.Files.First(f => f.name == parts[^1]);
+            d.Files[d.Files.IndexOf(old)] = new PfscFile(files[rel], parts[^1], d);
+        }
+        var outPath = Path.Combine(dir, $"{category}-{appVer}-compressed.pkg");
+        new PkgBuilder(props).Write(outPath, _ => { });
+        return outPath;
+    }
+
     public static string BuildFromFolder(string src, string outPath)
+    {
+        new PkgBuilder(PkgProperties.FromGp4(MakeProject(src), src)).Write(outPath, _ => { });
+        return outPath;
+    }
+
+    private static Gp4Project MakeProject(string src)
     {
         var project = Gp4Project.Create(VolumeType.pkg_ps4_app);
         project.volume.Package.ContentId = ContentId;
@@ -69,7 +122,6 @@ internal static class TestPkgFactory
             for (var i = 0; i < parts.Length - 1; i++) parent = project.AddDir(parent, parts[i]);
             project.files.Items.Add(new Gp4File { OrigPath = rel, TargetPath = rel });
         }
-        new PkgBuilder(PkgProperties.FromGp4(project, src)).Write(outPath, _ => { });
-        return outPath;
+        return project;
     }
 }

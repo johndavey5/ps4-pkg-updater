@@ -366,6 +366,13 @@ public sealed class MainViewModel : ObservableObject
         set { if (_settings.CheckProSupport == value) return; _settings.CheckProSupport = value; _settings.Save(); OnPropertyChanged(); }
     }
 
+    /// <summary>Check the result after building (digests, keys, param.sfo, executables, every file's SHA-256).</summary>
+    public bool VerifyOutput
+    {
+        get => _settings.VerifyOutput;
+        set { if (_settings.VerifyOutput == value) return; _settings.VerifyOutput = value; _settings.Save(); OnPropertyChanged(); }
+    }
+
     public bool SaveIconWithOutput
     {
         get => _settings.SaveIconWithOutput;
@@ -522,8 +529,9 @@ public sealed class MainViewModel : ObservableObject
         {
             WarnIfLowDiskSpace(OutputFolder, (game.FileSize + update.FileSize) * 2);
             Log($"Merging {Path.GetFileName(game.FilePath)} + {Path.GetFileName(update.FilePath)}{(contentId != null ? $" as {contentId}" : "")}…");
-            var output = await new PkgMerger().MergeAsync(game.FilePath, update.FilePath, OutputFolder, MakeProgress(), ct, contentId);
-            Finished(output, update.Icon ?? game.Icon, $"Merged PKG created:\n\n{output}", "Merge complete");
+            var merger = new PkgMerger { Verify = VerifyOutput };
+            var output = await merger.MergeAsync(game.FilePath, update.FilePath, OutputFolder, MakeProgress(), ct, contentId);
+            Finished(output, update.Icon ?? game.Icon, $"Merged PKG created:\n\n{output}", "Merge complete", merger.LastReport);
         });
     }
 
@@ -536,8 +544,9 @@ public sealed class MainViewModel : ObservableObject
         {
             WarnIfLowDiskSpace(OutputFolder, dump.FileSize + (64L << 20));
             Log($"Building a PKG from {dump.FilePath} (v{dump.AppVersion}, no update){(contentId != null ? $" as {contentId}" : "")}…");
-            var output = await new PkgMerger().BuildPkgFromDumpAsync(dump.FilePath, OutputFolder, MakeProgress(), ct, contentId);
-            Finished(output, dump.Icon, $"PKG built from the dump folder:\n\n{output}", "PKG created");
+            var merger = new PkgMerger { Verify = VerifyOutput };
+            var output = await merger.BuildPkgFromDumpAsync(dump.FilePath, OutputFolder, MakeProgress(), ct, contentId);
+            Finished(output, dump.Icon, $"PKG built from the dump folder:\n\n{output}", "PKG created", merger.LastReport);
         });
     }
 
@@ -557,17 +566,29 @@ public sealed class MainViewModel : ObservableObject
             Log(inPlace
                 ? $"Applying update v{update.AppVersion} to {game.FilePath} (in place)…"
                 : $"Applying update v{update.AppVersion} to a copy of {Path.GetFileName(game.FilePath)} in {OutputFolder}…");
-            var output = await new PkgMerger().UpdateDumpAsync(game.FilePath, update.FilePath, OutputFolder, inPlace, MakeProgress(), ct);
-            Finished(output, update.Icon ?? game.Icon, $"The dump files were updated to v{update.AppVersion}:\n\n{output}", "Dump updated");
+            var merger = new PkgMerger { Verify = VerifyOutput };
+            var output = await merger.UpdateDumpAsync(game.FilePath, update.FilePath, OutputFolder, inPlace, MakeProgress(), ct);
+            Finished(output, update.Icon ?? game.Icon, $"The dump files were updated to v{update.AppVersion}:\n\n{output}", "Dump updated", merger.LastReport);
         });
         // Re-read the game so the card shows the new version (and PS4 Pro flag).
         if (inPlace && LastOutputFile == game.FilePath) await LoadAnyAsync(game.FilePath);
     }
 
-    private void Finished(string output, byte[]? icon, string message, string title)
+    private void Finished(string output, byte[]? icon, string message, string title, VerifyReport? report = null)
     {
         LastOutputFile = output;
         Log($"✔ {title}: {output}");
+        LastReport = report;
+        if (report != null)
+        {
+            foreach (var p in report.Passed) Log("  ✔ " + p);
+            foreach (var w in report.Warnings) Log("  ⚠ " + w);
+            foreach (var p in report.Problems) Log("  ✖ " + p);
+            Log((report.Ok ? "✔ " : "✖ ") + report.Summary + ".");
+            var details = string.Join("\n", report.Problems.Select(p => "✖ " + p).Concat(report.Warnings.Select(w => "⚠ " + w)));
+            message += "\n\n" + report.Summary + "." + (details.Length > 0 ? "\n\n" + details : "");
+            if (!report.Ok) title = "Built — but verification found problems";
+        }
         if (SaveIconWithOutput && icon != null)
         {
             try
@@ -578,9 +599,16 @@ public sealed class MainViewModel : ObservableObject
             }
             catch (Exception ex) { Log("Could not save the icon: " + ex.Message); }
         }
-        _done = (StatusKind.Done, title);
-        ShowMessage(title, message, MessageBoxImage.Information);
+        _done = report == null ? (StatusKind.Done, title)
+            : !report.Ok ? (StatusKind.Error, report.Summary)
+            : report.Warnings.Count > 0 ? (StatusKind.Warning, $"{title} · verified with {report.Warnings.Count} warning(s)")
+            : (StatusKind.Done, $"{title} · verified ✔");
+        ShowMessage(title, message, report is { Ok: false } ? MessageBoxImage.Warning : MessageBoxImage.Information);
     }
+
+    private VerifyReport? _lastReport;
+    /// <summary>Verification result of the last build (null when verification was off).</summary>
+    public VerifyReport? LastReport { get => _lastReport; private set => Set(ref _lastReport, value); }
     private (StatusKind Kind, string Text)? _done;
 
     // ---------- Helpers ----------

@@ -47,9 +47,14 @@ internal static class DemoContent
             Directory.CreateDirectory(Path.GetDirectoryName(p)!);
             using var f = File.Create(p);
             var buf = new byte[1 << 20];
+            var first = true;
             for (long left = size; left > 0; left -= buf.Length)
             {
                 rnd.NextBytes(buf);
+                // Executables in a real dump are (fake-)signed SELF files: give them the SELF header.
+                if (first && (rel.EndsWith("eboot.bin") || rel.EndsWith(".prx") || rel.EndsWith(".sprx")))
+                    new byte[] { 0x4F, 0x15, 0x3D, 0x1D }.CopyTo(buf, 0);
+                first = false;
                 f.Write(buf, 0, (int)Math.Min(buf.Length, left));
             }
         }
