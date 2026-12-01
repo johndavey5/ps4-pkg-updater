@@ -155,22 +155,28 @@ The result is a single game PKG at the update's version. If the update added PS4
 
 **Disk space:** a merge needs about twice the game size plus the update size free on the output drive. The app warns you if there's less.
 
-## 6b. Updating dump files only (no PKG)
+## 6b. Updating dump files (no PKG)
 
 Choose **Update dump files** in **3 · BUILD** to apply the update to the game's files without building a package. `PkgMerger.UpdateDumpAsync` does this:
 
-1. **Validate** the inputs, the same as for a PKG merge.
-2. **Choose a target folder:**
-   * *New folder* (the default): `<output folder>\<TITLEID>-app-A<appver>-updated`, with ` (2)`, ` (3)`, … added if it already exists. The game is copied there first (if the game is an fPKG, it's extracted there). Your original dump isn't changed.
-   * *Update dump files in place* (Advanced options): the game dump folder is the target, so nothing is copied. This needs the game to be a dump folder, and the app asks you to confirm because the files are overwritten.
-3. **Apply the update.** The update's files (from a dump folder or an fPKG) are written over the target. Changed files are replaced and new files are added.
-   The game keeps **its own** `sce_sys/keystone` and its PlayGo/licence files (`playgo-chunk.dat`, `license.dat`, …). The update's copies of those files describe the patch package, not the game, so they're skipped.
-4. **Fix `param.sfo`.** The update's `param.sfo` (new `APP_VER`, PS4 Pro flag, …) becomes the game's, with `CATEGORY` changed from `gp` back to `gd`. `PUBTOOLINFO` is kept.
+1. **Validate** the inputs, the same as for a PKG merge. It also refuses layouts that would make the app write into its own inputs: the update dump being the game dump or inside it, or the output folder inside a dump.
+2. **Choose where to write:**
+   * *Game dump folder* (the default): the game dump folder itself is updated. Nothing is copied.
+   * *Updated copy* (**Write an updated copy instead**): the game is copied to `<output folder>\<TITLEID>-app-A<appver>-updated` (with ` (2)`, ` (3)`, … added if needed) and updated there. The game dump isn't changed. If the game is a PKG, a copy is always written.
+3. **Apply the update safely.** Each of the update's files (from a dump folder or an fPKG) is written like this:
+   1. Write the new file to `<file>.ps4upd-tmp` next to the game file.
+   2. If the game has that file, clear its read-only flag. With **Back up replaced files** on (the default), move the original into `<game folder>.backup-before-A<ver>\…`. This is on the same drive, so it's instant.
+   3. Move the new file into place. If that fails, the original is moved back.
 
-If you cancel while a new folder is being written, the partial folder is deleted. An in-place update that's interrupted leaves the dump half-updated, which is why the app asks for confirmation.
+   So an error, a locked file, a full disk or **Cancel** never leaves a game file empty, cut short or missing. Files the update doesn't contain are never touched, and nothing is deleted.
+   The game keeps **its own** `sce_sys/keystone` and PlayGo/licence files. The update's copies describe the patch package, not the game, so they're skipped.
+4. **Fix `param.sfo`.** The update's `param.sfo` (new `APP_VER`, PS4 Pro flag, …) becomes the game's, with `CATEGORY` changed from `gp` back to `gd`.
+5. **Check.** Every file that was in the game dump before must still be there. The report gives the number replaced and added and the backup folder. With verification on, every update file is also compared by SHA-256.
 
-![Dump files option](screenshots/10-update-dump-files-option.png)
-![Dump files updated](screenshots/11-dump-files-updated.png)
+**Undo:** copy the files from the `.backup-before-A<ver>` folder back over the game dump, and the dump is as it was before the update. Files the update *added* can be deleted by hand if you want.
+
+![Update dump files](screenshots/10-update-dump-files-option.png)
+![Game dump updated](screenshots/11-dump-files-updated.png)
 
 ## 6c. Building a PKG from a dump folder (no update)
 
@@ -193,7 +199,8 @@ The dump folder isn't changed.
 | **Content ID** | Filled in from the loaded game. If you change it, PKGs are built under the new Content ID: the package header, `param.sfo` `CONTENT_ID` and `TITLE_ID`, and the file name. It must be a valid 36-character ID such as `UP9000-CUSA00552_00-ABCDEFGHIJKLMNOP`. Your dump folder is never changed; a copy of `param.sfo` is used. |
 | **Check for updates automatically when a game is loaded** | Asks PlayStation servers for the latest update as soon as you load a game. When it's off, use **Check for updates**. |
 | **Check updates for PS4 Pro enhancements** | Reads the update's `param.sfo` (two small range requests) to see whether the update adds PS4 Pro support. |
-| **Update dump files in place** | For **Update dump files**: write the update straight into the game dump folder instead of making a copy. |
+| **Update dump files: update the game dump folder itself** | On by default. Turn it off (or tick **Write an updated copy instead** in BUILD) to write an updated copy and leave the game dump unchanged. |
+| **Back up the game files an update replaces** | On by default. Replaced game files go to `<game folder>.backup-before-A<ver>` so the update can be undone. |
 | **Save the game icon next to the output** | Saves `icon0.png` as `<output name>.png` next to the PKG or folder. |
 
 Settings are saved in `%AppData%\PS4PkgUpdater\settings.json`.
